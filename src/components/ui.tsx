@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { useState } from "react"
 import Link from "next/link"
 import { Loader2, type LucideIcon } from "lucide-react"
 import type { Profile } from "@/types/database"
@@ -39,6 +40,9 @@ type AvatarProfile = Pick<Profile, "display_name" | "avatar_url" | "rank_tier"> 
 export function Avatar({ profile, size = 40, ring = true, className }: { profile: AvatarProfile | null | undefined; size?: number; ring?: boolean; className?: string }) {
   const color = getRankColor(profile?.rank_tier ?? "iron")
   const agent = profile?.agent_mains?.[0] ? getAgentPortrait(profile.agent_mains[0]) : null
+  // Fall back to agent/initial when the stored photo URL is dead (expired CDN link, private bucket).
+  const [broken, setBroken] = useState<string | null>(null)
+  const photo = profile?.avatar_url && profile.avatar_url !== broken ? profile.avatar_url : null
   return (
     <span
       className={cn("relative inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 font-bold", className)}
@@ -48,9 +52,9 @@ export function Avatar({ profile, size = 40, ring = true, className }: { profile
         boxShadow: ring ? `0 0 0 2px var(--background), 0 0 0 3px ${color}66` : undefined,
       }}
     >
-      {profile?.avatar_url ? (
+      {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+        <img src={photo} alt="" className="w-full h-full object-cover" loading="lazy" onError={() => setBroken(photo)} />
       ) : agent ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={agent} alt="" className="w-full h-full" loading="lazy"

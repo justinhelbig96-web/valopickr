@@ -96,6 +96,7 @@ export default function ProfilePage() {
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file || !profile) return
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) { alert("Bitte ein Bild unter 5 MB wählen."); return }
     setUploadingAvatar(true)
     const supabase = createClient()
     const ext = file.name.split(".").pop()
@@ -106,6 +107,8 @@ export default function ProfilePage() {
       const url = `${publicUrl}?t=${Date.now()}`
       await supabase.from("profiles").update({ avatar_url: url }).eq("id", profile.id)
       setProfile((p) => p ? { ...p, avatar_url: url } : p)
+    } else {
+      alert(`Upload fehlgeschlagen: ${upErr.message}`)
     }
     setUploadingAvatar(false)
     if (fileInputRef.current) fileInputRef.current.value = ""
