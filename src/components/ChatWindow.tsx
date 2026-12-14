@@ -4,30 +4,16 @@ import { useEffect, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import type { Match, Profile, Message } from "@/types/database"
 import { getRankColor } from "@/lib/ranks"
-import { ArrowLeft, Send, Copy, Check } from "lucide-react"
+import { ArrowLeft, Send, Copy, Check, CheckCheck } from "lucide-react"
+import { Avatar, DiscordIcon } from "@/components/ui"
+import { toUrl } from "@/lib/playstyles"
+import { useLanguage } from "@/contexts/LanguageContext"
 
 interface Props {
   match: Match
   partner: Profile
   myId: string
   onBack: () => void
-}
-
-function Avatar({ profile, size = 40 }: { profile: Profile; size?: number }) {
-  const rankColor = getRankColor(profile.rank_tier ?? "iron")
-  if (profile.avatar_url) {
-    return (
-      <img src={profile.avatar_url} alt={profile.display_name}
-        className="rounded-full object-cover flex-shrink-0"
-        style={{ width: size, height: size, border: `2px solid ${rankColor}50` }} />
-    )
-  }
-  return (
-    <div className="rounded-full flex items-center justify-center font-black flex-shrink-0"
-      style={{ width: size, height: size, background: `${rankColor}25`, color: rankColor, border: `2px solid ${rankColor}40`, fontSize: size * 0.4 }}>
-      {profile.display_name?.[0]?.toUpperCase() ?? "?"}
-    </div>
-  )
 }
 
 export default function ChatWindow({ match, partner, myId, onBack }: Props) {
@@ -39,68 +25,44 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const supabase = useRef(createClient()).current
   const rankColor = getRankColor(partner.rank_tier ?? "iron")
+  const { t } = useLanguage()
 
   useEffect(() => {
-    supabase
-      .from("messages")
-      .select("*")
-      .eq("match_id", match.id)
-      .order("created_at", { ascending: true })
+    supabase.from("messages").select("*").eq("match_id", match.id).order("created_at", { ascending: true })
       .then(({ data }) => {
         const msgs = data ?? []
         setMessages(msgs)
-        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100)
-        // Mark incoming unread messages as read
+        setTimeout(() => bottomRef.current?.scrollIntoView(), 50)
         const unreadIds = msgs.filter((m) => m.sender_id !== myId && !m.read).map((m) => m.id)
-        if (unreadIds.length > 0) {
-          supabase.from("messages").update({ read: true }).in("id", unreadIds).then(() => {})
-        }
+        if (unreadIds.length > 0) supabase.from("messages").update({ read: true }).in("id", unreadIds).then(() => {})
       })
 
     const channel = supabase
       .channel(`chat:${match.id}`)
-      .on("postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `match_id=eq.${match.id}` },
-        (payload) => {
-          const newMsg = payload.new as Message
-          if (newMsg.sender_id === myId) return
-          setMessages((prev) => [...prev, newMsg])
-          // Mark as read since we're viewing this chat
-          supabase.from("messages").update({ read: true }).eq("id", newMsg.id).then(() => {})
-          setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50)
-        }
-      )
-      .on("postgres_changes",
-        { event: "UPDATE", schema: "public", table: "messages", filter: `match_id=eq.${match.id}` },
-        (payload) => {
-          const updated = payload.new as Message
-          setMessages((prev) => prev.map((m) => m.id === updated.id ? { ...m, read: updated.read } : m))
-        }
-      )
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `match_id=eq.${match.id}` }, (payload) => {
+        const newMsg = payload.new as Message
+        if (newMsg.sender_id === myId) return
+        setMessages((prev) => [...prev, newMsg])
+        supabase.from("messages").update({ read: true }).eq("id", newMsg.id).then(() => {})
+        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50)
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `match_id=eq.${match.id}` }, (payload) => {
+        const updated = payload.new as Message
+        setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, read: updated.read } : m)))
+      })
       .subscribe()
 
     return () => { supabase.removeChannel(channel) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match.id])
 
-  async function handleSend(e: React.FormEvent) {
-    e.preventDefault()
-    if (!text.trim() || sending) return
+  async function send(content: string) {
+    content = content.trim()
+    if (!content || sending) return
     setSending(true)
-    const content = text.trim()
     setText("")
-
-    // Optimistisch sofort anzeigen
-    const optimisticMsg: Message = {
-      id: `optimistic-${Date.now()}`,
-      match_id: match.id,
-      sender_id: myId,
-      content,
-      read: false,
-      created_at: new Date().toISOString(),
-    }
-    setMessages((prev) => [...prev, optimisticMsg])
+    setMessages((prev) => [...prev, { id: `optimistic-${Date.now()}`, match_id: match.id, sender_id: myId, content, read: false, created_at: new Date().toISOString() }])
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50)
-
     await supabase.from("messages").insert({ match_id: match.id, sender_id: myId, content })
     setSending(false)
     inputRef.current?.focus()
@@ -113,7 +75,6 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  // Group messages by date
   const grouped: { date: string; msgs: Message[] }[] = []
   messages.forEach((msg) => {
     const d = new Date(msg.created_at).toLocaleDateString("de", { day: "2-digit", month: "short" })
@@ -122,98 +83,69 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
     else grouped.push({ date: d, msgs: [msg] })
   })
 
+  const socials = [
+    { url: partner.instagram_url, label: "IG" },
+    { url: partner.reddit_url, label: "Reddit" },
+    { url: partner.github_url, label: "GitHub" },
+  ].filter((s) => s.url)
+
   return (
-    <div className="flex flex-col h-screen" style={{ background: "var(--background)" }}>
+    <div className="flex flex-col h-full min-h-0 flex-1">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b sticky top-0 z-40 glass"
-        style={{ borderColor: "var(--border)" }}>
-        <button onClick={onBack} className="p-2 rounded-xl" style={{ background: "var(--card)", border: "1px solid var(--border)" }}>
-          <ArrowLeft size={18} style={{ color: "#888" }} />
-        </button>
-        <Avatar profile={partner} size={40} />
+      <div className="flex items-center gap-3 px-3 md:px-5 h-16 border-b shrink-0 glass" style={{ borderColor: "var(--border)" }}>
+        <button onClick={onBack} className="btn btn-ghost btn-icon btn-sm !w-9 lg:hidden" aria-label="Back"><ArrowLeft size={18} /></button>
+        <Avatar profile={partner} size={38} />
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-sm leading-tight truncate">{partner.display_name}</p>
-          <p className="text-[11px] leading-tight" style={{ color: rankColor }}>{partner.rank ?? "Unranked"}</p>
+          <p className="font-semibold text-sm leading-tight truncate">{partner.display_name}</p>
+          <p className="text-xs leading-tight truncate" style={{ color: rankColor }}>{partner.rank ?? "Unranked"}{partner.riot_name && <span className="text-subtle"> · {partner.riot_name}#{partner.riot_tag}</span>}</p>
         </div>
         {partner.discord_tag && (
-          <button onClick={copyDiscord}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-            style={{ background: copied ? "rgba(88,101,242,0.25)" : "rgba(88,101,242,0.12)", color: "#7289da", border: "1px solid rgba(88,101,242,0.3)" }}>
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-            {copied ? "Kopiert!" : partner.discord_tag}
+          <button onClick={copyDiscord} className="btn btn-sm btn-secondary !text-[#a5acf7]" title={partner.discord_tag}>
+            <DiscordIcon size={14} />
+            <span className="hidden sm:inline max-w-[140px] truncate">{copied ? t.ui.copied : partner.discord_tag}</span>
+            {copied ? <Check size={13} /> : <Copy size={13} />}
           </button>
         )}
-        {partner.instagram_url && (
-          <a href={partner.instagram_url.startsWith("http") ? partner.instagram_url : `https://${partner.instagram_url}`}
-            target="_blank" rel="noopener noreferrer"
-            className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-bold"
-            style={{ background: "rgba(225,48,108,0.12)", color: "#E1306C", border: "1px solid rgba(225,48,108,0.3)" }}>
-            IG
-          </a>
-        )}
-        {partner.reddit_url && (
-          <a href={partner.reddit_url.startsWith("http") ? partner.reddit_url : `https://${partner.reddit_url}`}
-            target="_blank" rel="noopener noreferrer"
-            className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-bold"
-            style={{ background: "rgba(255,69,0,0.12)", color: "#FF4500", border: "1px solid rgba(255,69,0,0.3)" }}>
-            r/
-          </a>
-        )}
-        {partner.github_url && (
-          <a href={partner.github_url.startsWith("http") ? partner.github_url : `https://${partner.github_url}`}
-            target="_blank" rel="noopener noreferrer"
-            className="flex items-center px-2.5 py-1.5 rounded-lg text-xs font-bold"
-            style={{ background: "rgba(255,255,255,0.05)", color: "#bbb", border: "1px solid rgba(255,255,255,0.12)" }}>
-            GH
-          </a>
-        )}
+        {socials.map((s) => (
+          <a key={s.label} href={toUrl(s.url!)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ghost hidden md:inline-flex">{s.label}</a>
+        ))}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-1"
-        style={{ background: "var(--background)" }}>
-
-        {/* Match info card at top */}
-        <div className="flex flex-col items-center py-6 mb-2">
+      <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 flex flex-col">
+        <div className="flex flex-col items-center py-8">
           <Avatar profile={partner} size={72} />
-          <p className="font-black text-base mt-3">{partner.display_name}</p>
-          <span className="text-xs px-2 py-1 rounded-full mt-1 font-bold"
-            style={{ background: `${rankColor}20`, color: rankColor }}>{partner.rank ?? "Unranked"}</span>
-          <p className="text-xs mt-3 text-center max-w-[220px] leading-relaxed" style={{ color: "#555" }}>
-            Ihr seid seit {new Date(match.created_at).toLocaleDateString("de", { day: "2-digit", month: "long" })} gematcht 🎯
+          <p className="font-semibold mt-3">{partner.display_name}</p>
+          <p className="text-xs text-muted mt-1">
+            {t.ui.matchedSince} {new Date(match.created_at).toLocaleDateString("de", { day: "2-digit", month: "long", year: "numeric" })}
           </p>
         </div>
 
         {grouped.map(({ date, msgs }) => (
           <div key={date}>
-            <div className="flex items-center gap-3 my-3">
-              <div className="flex-1 h-px" style={{ background: "var(--border)" }} />
-              <span className="text-[10px] font-semibold px-2" style={{ color: "#444" }}>{date}</span>
-              <div className="flex-1 h-px" style={{ background: "var(--border)" }} />
+            <div className="flex justify-center my-4">
+              <span className="badge">{date}</span>
             </div>
             {msgs.map((msg, i) => {
               const isMe = msg.sender_id === myId
-              const prev = msgs[i - 1]
-              const showAvatar = !isMe && (!prev || prev.sender_id !== msg.sender_id)
+              const next = msgs[i + 1]
+              const lastInRun = !next || next.sender_id !== msg.sender_id
               return (
-                <div key={msg.id} className={`flex items-end gap-2 mb-1 ${isMe ? "justify-end" : "justify-start"}`}>
-                  {!isMe && (
-                    <div className="w-7 flex-shrink-0">
-                      {showAvatar && <Avatar profile={partner} size={28} />}
-                    </div>
-                  )}
-                  <div className="flex flex-col" style={{ maxWidth: "72%" }}>
-                    <div className="px-4 py-2.5 text-sm"
+                <div key={msg.id} className={`flex items-end gap-2 ${lastInRun ? "mb-3" : "mb-0.5"} ${isMe ? "justify-end" : "justify-start"}`}>
+                  {!isMe && <div className="w-7 shrink-0">{lastInRun && <Avatar profile={partner} size={28} ring={false} />}</div>}
+                  <div className={`flex flex-col max-w-[78%] md:max-w-[65%] ${isMe ? "items-end" : "items-start"}`}>
+                    <div className="px-3.5 py-2 text-[14px] leading-relaxed break-words"
                       style={isMe
-                        ? { background: "var(--accent)", color: "#fff", borderRadius: "20px 20px 4px 20px" }
-                        : { background: "var(--card)", border: "1px solid var(--border)", color: "var(--foreground)", borderRadius: "20px 20px 20px 4px" }
-                      }>
+                        ? { background: "var(--accent)", color: "#fff", borderRadius: lastInRun ? "16px 16px 4px 16px" : 16 }
+                        : { background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: lastInRun ? "16px 16px 16px 4px" : 16 }}>
                       {msg.content}
                     </div>
-                    <span className={`text-[10px] mt-0.5 px-1 ${isMe ? "text-right" : "text-left"}`} style={{ color: "#444" }}>
-                      {new Date(msg.created_at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" })}
-                      {isMe && <span style={{ color: msg.read ? "#7289da" : "#555", marginLeft: 3 }}>{msg.read ? "✓✓" : "✓"}</span>}
-                    </span>
+                    {lastInRun && (
+                      <span className="flex items-center gap-1 text-[10px] text-subtle mt-1 px-1 tabular">
+                        {new Date(msg.created_at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" })}
+                        {isMe && (msg.read ? <CheckCheck size={12} style={{ color: "#7c8cf8" }} /> : <Check size={12} />)}
+                      </span>
+                    )}
                   </div>
                 </div>
               )
@@ -221,31 +153,27 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
           </div>
         ))}
 
-        {messages.length === 0 && (
-          <p className="text-center text-sm mt-4" style={{ color: "#555" }}>Schreib als Erstes! 👋</p>
-        )}
+        {messages.length === 0 && <p className="text-center text-sm text-subtle">{t.ui.firstMsg}</p>}
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <form onSubmit={handleSend}
-        className="flex items-center gap-3 px-4 py-3 border-t"
-        style={{ borderColor: "var(--border)", background: "var(--card)" }}>
-        <input
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Nachricht..."
-          autoComplete="off"
-          className="flex-1 px-4 py-3 rounded-2xl text-sm outline-none"
-          style={{ background: "var(--background)", border: "1px solid var(--border)", color: "var(--foreground)" }}
-        />
-        <button type="submit" disabled={!text.trim() || sending}
-          className="w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-30 transition-opacity flex-shrink-0"
-          style={{ background: "var(--accent)" }}>
-          <Send size={16} style={{ color: "#fff" }} />
-        </button>
-      </form>
+      {/* Composer */}
+      <div className="border-t shrink-0 safe-bottom" style={{ borderColor: "var(--border)", background: "var(--surface-1)" }}>
+        {messages.length < 4 && (
+          <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-5 pt-3">
+            {t.ui.quick.map((q) => (
+              <button key={q} onClick={() => send(q)} className="chip shrink-0 !h-8 !text-xs">{q}</button>
+            ))}
+          </div>
+        )}
+        <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="flex items-center gap-2 px-3 md:px-5 py-3">
+          <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.ui.messagePh}
+            autoComplete="off" maxLength={1000} className="input !rounded-full" aria-label={t.ui.messagePh} />
+          <button type="submit" disabled={!text.trim() || sending} className="btn btn-primary btn-icon !rounded-full shrink-0 !w-11 !h-11" aria-label="Send">
+            <Send size={16} />
+          </button>
+        </form>
+      </div>
     </div>
   )
 }

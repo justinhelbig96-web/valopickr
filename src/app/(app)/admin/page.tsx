@@ -224,7 +224,7 @@ export default function AdminPage() {
                       <RankIcon rank={u.rank} tier={u.rank_tier ?? "iron"} size={16} />
                       <span className="text-xs truncate" style={{ color: getRankColor(u.rank_tier ?? "iron") }}>{u.rank}</span>
                     </>
-                  ) : <span style={{ color: "#444" }}>—</span>}
+                  ) : <span style={{ color: "var(--subtle)" }}>—</span>}
                 </div>
 
                 {/* Matches */}
@@ -237,7 +237,7 @@ export default function AdminPage() {
                 <button onClick={() => resetSwipes(u.id)} disabled={resetting === u.id}
                   title="Swipes zurücksetzen"
                   className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
-                  style={{ color: "#444" }}
+                  style={{ color: "var(--subtle)" }}
                   onMouseEnter={(e) => (e.currentTarget.style.color = "#ff4655")}
                   onMouseLeave={(e) => (e.currentTarget.style.color = "#444")}>
                   {resetting === u.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
@@ -247,7 +247,7 @@ export default function AdminPage() {
           </AnimatePresence>
 
           {filtered.length === 0 && (
-            <div className="py-16 text-center" style={{ color: "#444" }}>
+            <div className="py-16 text-center" style={{ color: "var(--subtle)" }}>
               <Users size={32} className="mx-auto mb-3 opacity-30" />
               <p className="text-sm">Keine Benutzer gefunden</p>
             </div>

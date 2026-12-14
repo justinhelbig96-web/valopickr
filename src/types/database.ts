@@ -35,6 +35,9 @@ export interface Database {
           instagram_url: string | null
           reddit_url: string | null
           github_url: string | null
+          invite_code: string | null
+          invited_by: string | null
+          vip_until: string | null
           created_at: string
           updated_at: string
         }
@@ -172,9 +175,38 @@ export interface Database {
         }
         Relationships: []
       }
+      global_messages: {
+        Row: { id: string; user_id: string; content: string; created_at: string }
+        Insert: { user_id: string; content: string }
+        Update: Partial<{ user_id: string; content: string }>
+        Relationships: []
+      }
+      groups: {
+        Row: { id: string; name: string; description: string | null; owner_id: string; region: string | null; max_members: number; created_at: string }
+        Insert: { name?: string; description?: string | null; region?: string | null; max_members?: number }
+        Update: Partial<{ name?: string; description?: string | null; region?: string | null; max_members?: number }>
+        Relationships: []
+      }
+      group_members: {
+        Row: { group_id: string; user_id: string; role: 'owner' | 'member'; joined_at: string }
+        Insert: { group_id: string; user_id: string }
+        Update: Partial<{ group_id: string; user_id: string }>
+        Relationships: []
+      }
+      group_messages: {
+        Row: { id: string; group_id: string; user_id: string; content: string; created_at: string }
+        Insert: { group_id: string; user_id: string; content: string }
+        Update: Partial<{ group_id: string; user_id: string; content: string }>
+        Relationships: []
+      }
     }
     Views: Record<string, never>
-    Functions: Record<string, never>
+    Functions: {
+      create_group: { Args: { p_name: string; p_description: string; p_region: string | null; p_max: number }; Returns: string }
+      join_group: { Args: { p_group: string }; Returns: undefined }
+      claim_invite: { Args: { p_code: string }; Returns: string }
+      vip_start_chat: { Args: { p_target: string }; Returns: string }
+    }
   }
 }
 
@@ -182,3 +214,6 @@ export type Profile = Database['public']['Tables']['profiles']['Row']
 export type ValorantStats = Database['public']['Tables']['valorant_stats']['Row']
 export type Match = Database['public']['Tables']['matches']['Row']
 export type Message = Database['public']['Tables']['messages']['Row']
+export type GlobalMessage = Database['public']['Tables']['global_messages']['Row']
+export type Group = Database['public']['Tables']['groups']['Row']
+export type GroupMessage = Database['public']['Tables']['group_messages']['Row']

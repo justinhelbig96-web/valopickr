@@ -8,6 +8,19 @@ export const LOCALES: { code: Locale; label: string; flag: string }[] = [
 
 export type Translation = {
   nav: { login: string; register: string; matches: string; leaderboard: string }
+  ui: {
+    home: string; discover: string; profile: string; logout: string; online: string
+    welcome: string; dashSub: string; findDuo: string; completeness: string; completeHint: string
+    recentMatches: string; noMatchesYet: string; viewAll: string; yourStats: string; linkRiot: string
+    statsEmpty: string; totalMatches: string; unread: string; playersOnline: string
+    lbTitle: string; lbSub: string; allRegions: string; sortRank: string; empty: string
+    searchMatches: string; selectChat: string; selectChatSub: string; messagePh: string; firstMsg: string
+    quick: string[]; copied: string; matchedSince: string
+    shortcuts: string; pass: string; like: string; refresh: string; compat: string
+    featuresTitle: string; featuresSub: string; features: { title: string; desc: string }[]
+    statPlayers: string; statTiers: string; statFree: string; statRegions: string
+    previewLabel: string
+  }
   hero: { badge: string; line1: string; line2prefix: string; heroWords: string[]; sub: string; cta: string; ctaSub: string }
   howTitle: string
   howSub: string
@@ -72,6 +85,29 @@ export const translations: Record<Locale, Translation> = {
       register: "Start Free",
       matches: "Matches",
       leaderboard: "Leaderboard",
+    },
+    ui: {
+      home: "Home", discover: "Discover", profile: "Profile", logout: "Log out", online: "online",
+      welcome: "Welcome back", dashSub: "Your duo hub — matches, stats and profile at a glance.", findDuo: "Find a duo",
+      completeness: "Profile strength", completeHint: "Complete profiles get significantly more likes.",
+      recentMatches: "Recent matches", noMatchesYet: "No matches yet — start swiping.", viewAll: "View all",
+      yourStats: "Your stats", linkRiot: "Link Riot account", statsEmpty: "Link your Riot ID to show your stats.",
+      totalMatches: "Matches", unread: "Unread", playersOnline: "Players online",
+      lbTitle: "Leaderboard", lbSub: "Top ranked players in the ValoPickr community", allRegions: "All regions", sortRank: "Rank", empty: "No ranked players yet",
+      searchMatches: "Search matches…", selectChat: "Select a conversation", selectChatSub: "Pick a match on the left to start chatting.",
+      messagePh: "Write a message…", firstMsg: "Say hi — break the ice!",
+      quick: ["Hey! Up for a duo?", "What's your Riot ID?", "Playing tonight?", "Unrated or comp?"],
+      copied: "Copied", matchedSince: "Matched on",
+      shortcuts: "Keyboard: ← pass · → like", pass: "Pass", like: "Like", refresh: "Refresh", compat: "Match",
+      featuresTitle: "Built for ranked", featuresSub: "Everything you need to find a teammate that actually fits.",
+      features: [
+        { title: "Live Riot stats", desc: "Rank, K/D and headshot rate synced straight from your Riot account." },
+        { title: "Smart compatibility", desc: "Region, rank gap, playstyle and language combined into one score." },
+        { title: "Instant chat", desc: "Matched? Chat in real time and swap Discord tags in one click." },
+        { title: "Precise filters", desc: "Filter by rank range, region, playstyle and spoken language." },
+      ],
+      statPlayers: "Registered players", statTiers: "Rank tiers", statFree: "Free to use", statRegions: "Regions",
+      previewLabel: "Preview",
     },
     hero: {
       badge: "The #1 Duo Finder for Valorant",
@@ -161,6 +197,29 @@ export const translations: Record<Locale, Translation> = {
       matches: "Matches",
       leaderboard: "Rangliste",
     },
+    ui: {
+      home: "Start", discover: "Entdecken", profile: "Profil", logout: "Abmelden", online: "online",
+      welcome: "Willkommen zurück", dashSub: "Dein Duo-Hub — Matches, Stats und Profil auf einen Blick.", findDuo: "Duo finden",
+      completeness: "Profilstärke", completeHint: "Vollständige Profile bekommen deutlich mehr Likes.",
+      recentMatches: "Letzte Matches", noMatchesYet: "Noch keine Matches — fang an zu swipen.", viewAll: "Alle ansehen",
+      yourStats: "Deine Stats", linkRiot: "Riot-Account verknüpfen", statsEmpty: "Verknüpfe deine Riot ID, um Stats anzuzeigen.",
+      totalMatches: "Matches", unread: "Ungelesen", playersOnline: "Spieler online",
+      lbTitle: "Rangliste", lbSub: "Die bestplatzierten Spieler der ValoPickr-Community", allRegions: "Alle Regionen", sortRank: "Rang", empty: "Noch keine Rangspieler",
+      searchMatches: "Matches durchsuchen…", selectChat: "Unterhaltung auswählen", selectChatSub: "Wähle links ein Match, um zu chatten.",
+      messagePh: "Nachricht schreiben…", firstMsg: "Sag Hallo — brich das Eis!",
+      quick: ["Hey! Lust auf Duo?", "Wie ist deine Riot ID?", "Spielst du heute Abend?", "Unrated oder Comp?"],
+      copied: "Kopiert", matchedSince: "Gematcht am",
+      shortcuts: "Tastatur: ← weiter · → like", pass: "Weiter", like: "Like", refresh: "Neu laden", compat: "Match",
+      featuresTitle: "Gebaut für Ranked", featuresSub: "Alles, um einen Mitspieler zu finden, der wirklich passt.",
+      features: [
+        { title: "Live Riot-Stats", desc: "Rang, K/D und Headshot-Rate direkt aus deinem Riot-Account." },
+        { title: "Smarte Kompatibilität", desc: "Region, Rangabstand, Spielstil und Sprache in einem Score." },
+        { title: "Sofort-Chat", desc: "Gematcht? Chatte in Echtzeit und tausche Discord-Tags mit einem Klick." },
+        { title: "Präzise Filter", desc: "Filter nach Rangbereich, Region, Spielstil und Sprache." },
+      ],
+      statPlayers: "Registrierte Spieler", statTiers: "Rang-Stufen", statFree: "Kostenlos", statRegions: "Regionen",
+      previewLabel: "Vorschau",
+    },
     hero: {
       badge: "Der #1 Duo-Finder für Valorant",
       line1: "Schluss mit",
@@ -248,6 +307,29 @@ export const translations: Record<Locale, Translation> = {
       register: "Начать бесплатно",
       matches: "Матчи",
       leaderboard: "Рейтинг",
+    },
+    ui: {
+      home: "Главная", discover: "Поиск", profile: "Профиль", logout: "Выйти", online: "онлайн",
+      welcome: "С возвращением", dashSub: "Твой дуо-хаб — матчи, статистика и профиль.", findDuo: "Найти дуо",
+      completeness: "Заполненность профиля", completeHint: "Полные профили получают больше лайков.",
+      recentMatches: "Последние матчи", noMatchesYet: "Пока нет матчей — начни свайпать.", viewAll: "Все",
+      yourStats: "Твоя статистика", linkRiot: "Привязать Riot", statsEmpty: "Привяжи Riot ID, чтобы показать статистику.",
+      totalMatches: "Матчи", unread: "Непрочитано", playersOnline: "Игроков онлайн",
+      lbTitle: "Рейтинг", lbSub: "Лучшие игроки сообщества ValoPickr", allRegions: "Все регионы", sortRank: "Ранг", empty: "Пока нет игроков с рангом",
+      searchMatches: "Поиск матчей…", selectChat: "Выбери диалог", selectChatSub: "Выбери матч слева, чтобы начать чат.",
+      messagePh: "Сообщение…", firstMsg: "Напиши первым!",
+      quick: ["Привет! Сыграем дуо?", "Какой у тебя Riot ID?", "Играешь сегодня?", "Анрейт или рейтинг?"],
+      copied: "Скопировано", matchedSince: "Матч с",
+      shortcuts: "Клавиши: ← пропуск · → лайк", pass: "Пропуск", like: "Лайк", refresh: "Обновить", compat: "Совпадение",
+      featuresTitle: "Создано для рейтинга", featuresSub: "Всё, чтобы найти тиммейта, который подходит.",
+      features: [
+        { title: "Статистика Riot", desc: "Ранг, K/D и HS% прямо из аккаунта Riot." },
+        { title: "Умная совместимость", desc: "Регион, разница рангов, стиль и язык в одном показателе." },
+        { title: "Мгновенный чат", desc: "Матч? Общайся в реальном времени и делись Discord в один клик." },
+        { title: "Точные фильтры", desc: "Фильтр по рангу, региону, стилю игры и языку." },
+      ],
+      statPlayers: "Игроков", statTiers: "Рангов", statFree: "Бесплатно", statRegions: "Регионов",
+      previewLabel: "Превью",
     },
     hero: {
       badge: "Лучший поиск дуо для Valorant",

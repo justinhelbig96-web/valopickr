@@ -29,7 +29,7 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const protectedRoutes = ['/discover', '/matches', '/profile', '/onboarding']
+  const protectedRoutes = ['/dashboard', '/discover', '/matches', '/community', '/profile', '/onboarding']
   const authRoutes = ['/auth/login', '/auth/register']
   const pathname = request.nextUrl.pathname
 
@@ -38,7 +38,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (user && authRoutes.some((r) => pathname.startsWith(r))) {
-    return NextResponse.redirect(new URL('/discover', request.url))
+    return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 
   return supabaseResponse

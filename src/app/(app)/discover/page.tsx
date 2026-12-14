@@ -1,0 +1,401 @@
+"use client"
+
+import { useEffect, useState, useCallback, useRef } from "react"
+import { motion, useMotionValue, useTransform, AnimatePresence } from "framer-motion"
+import { createClient } from "@/lib/supabase/client"
+import { getRankColor, getRankIndex, RANKS, REGIONS } from "@/lib/ranks"
+import RankIcon from "@/components/RankIcon"
+import type { Profile, ValorantStats } from "@/types/database"
+import { Heart, X, Globe, RotateCcw, SlidersHorizontal, Layers, Copy, Check } from "lucide-react"
+import MatchModal from "@/components/MatchModal"
+import RankFilterPanel, { type FilterValue } from "@/components/RankFilterPanel"
+import { getAgentPortrait } from "@/lib/agentImages"
+import { useLanguage } from "@/contexts/LanguageContext"
+import { getPlaystyle, toUrl } from "@/lib/playstyles"
+import { DiscordIcon, EmptyState, StatTile } from "@/components/ui"
+
+type ProfileWithStats = Profile & { stats?: ValorantStats | null }
+
+function getCompatScore(me: Profile, other: ProfileWithStats): number {
+  let score = 0
+  if (me.region && me.region === other.region) score += 30
+  if (me.rank_tier && other.rank_tier) {
+    const diff = Math.abs(getRankIndex(me.rank_tier) - getRankIndex(other.rank_tier))
+    score += Math.max(0, 30 - diff * 7)
+  }
+  if (me.playstyle && me.playstyle === other.playstyle) score += 20
+  const myL = me.languages ?? []
+  const otherL = other.languages ?? []
+  if (myL.length > 0 && otherL.length > 0) {
+    const overlap = myL.filter(l => otherL.includes(l)).length
+    score += Math.round((overlap / Math.max(myL.length, otherL.length)) * 20)
+  }
+  return Math.min(100, score)
+}
+
+function isOnline(profile: ProfileWithStats): boolean {
+  if (!profile.last_seen) return false
+  return Date.now() - new Date(profile.last_seen).getTime() < 30 * 60 * 1000
+}
+
+const CARD = "w-[min(400px,calc(100vw-32px))] h-[min(600px,calc(100dvh-250px))] min-h-[460px]"
+
+export default function DiscoverPage() {
+  const [profiles, setProfiles] = useState<ProfileWithStats[]>([])
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [matchedProfile, setMatchedProfile] = useState<ProfileWithStats | null>(null)
+  const [showFilters, setShowFilters] = useState(false)
+  const [rankFilter, setRankFilter] = useState<FilterValue>({ min: "iron", max: "radiant", regions: [], playstyles: [], languages: [] })
+  const [myProfile, setMyProfile] = useState<Profile | null>(null)
+  const [swipeDir, setSwipeDir] = useState<"left" | "right" | null>(null)
+  const [statsLoading, setStatsLoading] = useState<Set<string>>(new Set())
+  const [copied, setCopied] = useState(false)
+  const { t } = useLanguage()
+  const swipingRef = useRef(false)
+  const myIdRef = useRef<string | null>(null)
+
+  const x = useMotionValue(0)
+  const rotate = useTransform(x, [-220, 220], [-14, 14])
+  const likeOpacity = useTransform(x, [30, 120], [0, 1])
+  const nopeOpacity = useTransform(x, [-120, -30], [1, 0])
+
+  const fetchProfiles = useCallback(async () => {
+    setLoading(true)
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+
+    const { data: me } = await supabase.from("profiles").select("*").eq("id", user.id).single()
+    setMyProfile(me)
+    myIdRef.current = user.id
+
+    const { data: swipes } = await supabase.from("swipes").select("to_user_id").eq("from_user_id", user.id)
+    const swipedIds = swipes?.map((s) => s.to_user_id) ?? []
+
+    let query = supabase
+      .from("profiles")
+      .select("*, valorant_stats(*)")
+      .neq("id", user.id)
+      .not("display_name", "is", null)
+      .order("created_at", { ascending: false })
+
+    if (swipedIds.length > 0) {
+      query = query.not("id", "in", `(${swipedIds.join(",")})`)
+    }
+
+    const minIdx = RANKS.findIndex((r) => r.tier === rankFilter.min)
+    const maxIdx = RANKS.findIndex((r) => r.tier === rankFilter.max)
+    const allowedTiers = RANKS.slice(Math.max(0, minIdx), Math.min(RANKS.length, maxIdx + 1)).map((r) => r.tier)
+    if (allowedTiers.length < RANKS.length) query = query.in("rank_tier", allowedTiers)
+    if (rankFilter.regions.length > 0) query = query.in("region", rankFilter.regions)
+    if (rankFilter.playstyles.length > 0) query = query.in("playstyle", rankFilter.playstyles)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (rankFilter.languages.length > 0) query = (query as any).overlaps("languages", rankFilter.languages)
+
+    const { data } = await query.limit(50)
+    const mapped: ProfileWithStats[] = (data ?? []).map((p: Record<string, unknown>) => ({
+      ...(p as Profile),
+      stats: Array.isArray(p.valorant_stats) ? (p.valorant_stats[0] as ValorantStats ?? null) : null,
+    }))
+    setProfiles(mapped)
+    setCurrentIndex(0)
+    setSwipeDir(null)
+    swipingRef.current = false
+    setLoading(false)
+
+    const missing = mapped.filter((p) => p.riot_name && p.riot_tag && !p.stats)
+    if (missing.length > 0) autoFetchStats(missing, supabase)
+  }, [rankFilter])
+
+  async function autoFetchStats(list: ProfileWithStats[], supabase: ReturnType<typeof createClient>) {
+    const valid = list.filter((p) => p.riot_name && p.riot_tag)
+    if (valid.length === 0) return
+    setStatsLoading((prev) => { const next = new Set(prev); valid.forEach((p) => next.add(p.id)); return next })
+
+    let i = 0
+    async function fetchOne(p: ProfileWithStats) {
+      try {
+        const region = p.region?.toLowerCase() ?? "eu"
+        const res = await fetch(`/api/valorant/player?name=${encodeURIComponent(p.riot_name!)}&tag=${encodeURIComponent(p.riot_tag!)}&region=${region}`)
+        if (!res.ok) throw new Error("not ok")
+        const data = await res.json()
+        if (!data.stats) throw new Error("no stats")
+        const statsRow = {
+          user_id: p.id,
+          wins: data.stats.wins ?? 0,
+          losses: data.stats.losses ?? 0,
+          kd_ratio: data.stats.kd ?? 0,
+          headshot_rate: data.stats.headshotRate ?? 0,
+          avg_score: data.stats.avgScore ?? 0,
+          matches_played: data.stats.matchesPlayed ?? 0,
+          playtime_hours: 0,
+          updated_at: new Date().toISOString(),
+        }
+        await supabase.from("valorant_stats").upsert(statsRow, { onConflict: "user_id" })
+        setProfiles((prev) => prev.map((pr) => pr.id === p.id ? { ...pr, stats: { ...statsRow, id: pr.id } as ValorantStats } : pr))
+      } catch {
+        /* stats stay empty — card shows "—" */
+      } finally {
+        setStatsLoading((prev) => { const next = new Set(prev); next.delete(p.id); return next })
+      }
+    }
+    async function worker() { while (i < valid.length) await fetchOne(valid[i++]) }
+    await Promise.all(Array.from({ length: Math.min(3, valid.length) }, worker))
+  }
+
+  useEffect(() => { fetchProfiles() }, [fetchProfiles])
+
+  // Realtime: show match animation for the FIRST swiper when the other person completes the match
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel("matches-realtime")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "matches" }, async (payload) => {
+        const myId = myIdRef.current
+        if (!myId) return
+        const row = payload.new as { user1_id: string; user2_id: string }
+        if (row.user1_id !== myId && row.user2_id !== myId) return
+        const partnerId = row.user1_id === myId ? row.user2_id : row.user1_id
+        const { data: partner } = await supabase.from("profiles").select("*, valorant_stats(*)").eq("id", partnerId).single()
+        if (partner) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const raw = partner as any
+          const stats = Array.isArray(raw.valorant_stats) ? (raw.valorant_stats[0] ?? null) : null
+          setMatchedProfile((prev) => prev ?? { ...raw, stats })
+        }
+      })
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [])
+
+  const triggerSwipe = useCallback((direction: "left" | "right") => {
+    if (swipingRef.current || currentIndex >= profiles.length) return
+    swipingRef.current = true
+    setSwipeDir(direction)
+  }, [currentIndex, profiles.length])
+
+  // Keyboard shortcuts: ← pass, → like
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (showFilters || matchedProfile || (e.target as HTMLElement)?.closest("input,textarea")) return
+      if (e.key === "ArrowLeft") triggerSwipe("left")
+      if (e.key === "ArrowRight") triggerSwipe("right")
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [triggerSwipe, showFilters, matchedProfile])
+
+  async function onAnimationComplete() {
+    if (!swipeDir) return
+    const target = profiles[currentIndex]
+    const res = await fetch("/api/swipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ toUserId: target.id, direction: swipeDir }),
+    })
+    const data = await res.json()
+    if (data.matched) setMatchedProfile(target)
+    x.set(0)
+    setSwipeDir(null)
+    swipingRef.current = false
+    setCopied(false)
+    setCurrentIndex((i) => i + 1)
+  }
+
+  function handleDragEnd(_: unknown, info: { offset: { x: number }; velocity: { x: number } }) {
+    const threshold = Math.abs(info.velocity.x) > 400 ? 60 : 110
+    if (info.offset.x > threshold) triggerSwipe("right")
+    else if (info.offset.x < -threshold) triggerSwipe("left")
+    else x.set(0)
+  }
+
+  const p = profiles[currentIndex]
+  const rankColor = getRankColor(p?.rank_tier ?? "iron")
+  const compat = myProfile && p ? getCompatScore(myProfile, p) : null
+  const compatColor = compat == null ? "" : compat >= 70 ? "var(--success)" : compat >= 45 ? "var(--warning)" : "#f97316"
+  const activeFilters = [rankFilter.min !== "iron" || rankFilter.max !== "radiant", rankFilter.regions.length > 0, rankFilter.playstyles.length > 0, rankFilter.languages.length > 0].filter(Boolean).length
+  const remaining = Math.max(0, profiles.length - currentIndex)
+  const statsPending = !!p && !p.stats && !!p.riot_name && statsLoading.has(p.id)
+  const ps = getPlaystyle(p?.playstyle)
+
+  return (
+    <div className="flex-1 flex flex-col">
+      {/* Toolbar */}
+      <div className="sticky top-14 lg:top-0 z-30 glass border-b" style={{ borderColor: "var(--border)" }}>
+        <div className="max-w-6xl mx-auto px-4 md:px-8 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="font-semibold">{t.ui.discover}</h1>
+            {!loading && <span className="badge tabular">{remaining}</span>}
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={fetchProfiles} className="btn btn-ghost btn-sm" aria-label={t.ui.refresh}><RotateCcw size={14} /><span className="hidden sm:inline">{t.ui.refresh}</span></button>
+            <button onClick={() => setShowFilters(true)} className={`btn btn-sm ${activeFilters ? "btn-secondary" : "btn-ghost"}`} style={activeFilters ? { borderColor: "var(--accent-line)", color: "#fff" } : undefined}>
+              <SlidersHorizontal size={14} /> {t.discover.filter}
+              {activeFilters > 0 && <span className="kbd-count">{activeFilters}</span>}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {showFilters && <RankFilterPanel value={rankFilter} onChange={setRankFilter} onClose={() => setShowFilters(false)} />}
+      </AnimatePresence>
+
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-6">
+        {loading ? (
+          <div className={`${CARD} rounded-[22px] surface overflow-hidden flex flex-col`} aria-busy="true" aria-label={t.discover.loading}>
+            <div className="skeleton !rounded-none flex-1" />
+            <div className="p-5 flex flex-col gap-3">
+              <div className="skeleton h-6 w-1/2" />
+              <div className="skeleton h-4 w-1/3" />
+              <div className="grid grid-cols-3 gap-2"><div className="skeleton h-14" /><div className="skeleton h-14" /><div className="skeleton h-14" /></div>
+            </div>
+          </div>
+        ) : !p ? (
+          <EmptyState icon={Layers} title={t.discover.emptyTitle} text={t.discover.emptySub}>
+            <button onClick={fetchProfiles} className="btn btn-primary"><RotateCcw size={15} />{t.discover.reload}</button>
+            <button onClick={() => setShowFilters(true)} className="btn btn-secondary"><SlidersHorizontal size={15} />{t.discover.adjustFilters}</button>
+          </EmptyState>
+        ) : (
+          <>
+            <div className={`relative ${CARD}`}>
+              {/* Stack behind */}
+              {[2, 1].map((d) => profiles[currentIndex + d] && (
+                <div key={d} className="absolute inset-0 rounded-[22px] surface"
+                  style={{ transform: `scale(${1 - d * 0.04}) translateY(${d * 12}px)`, opacity: 1 - d * 0.3, zIndex: 3 - d }} />
+              ))}
+
+              <AnimatePresence>
+                <motion.article
+                  key={p.id}
+                  drag={swipeDir ? false : "x"}
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.8}
+                  initial={{ scale: 0.96, opacity: 0, y: 8 }}
+                  animate={swipeDir
+                    ? { x: swipeDir === "right" ? 600 : -600, rotate: swipeDir === "right" ? 18 : -18, opacity: 0, transition: { duration: 0.32, ease: "easeIn" } }
+                    : { x: 0, rotate: 0, opacity: 1, scale: 1, y: 0 }}
+                  onAnimationComplete={onAnimationComplete}
+                  onDragEnd={handleDragEnd}
+                  className="absolute inset-0 rounded-[22px] overflow-hidden cursor-grab active:cursor-grabbing select-none flex flex-col"
+                  style={{ x, rotate, zIndex: 10, background: "var(--surface-1)", border: `1px solid ${rankColor}40`, boxShadow: `var(--shadow-lg), 0 0 60px -20px ${rankColor}55` }}
+                >
+                  {/* Stamps */}
+                  <motion.div className="absolute top-6 left-5 z-20 px-3 py-1 rounded-lg font-black text-2xl tracking-wider pointer-events-none"
+                    style={{ opacity: likeOpacity, border: "3px solid var(--success)", color: "var(--success)", rotate: -14 }}>
+                    {t.discover.likeStamp}
+                  </motion.div>
+                  <motion.div className="absolute top-6 right-5 z-20 px-3 py-1 rounded-lg font-black text-2xl tracking-wider pointer-events-none"
+                    style={{ opacity: nopeOpacity, border: "3px solid var(--accent)", color: "var(--accent)", rotate: 14 }}>
+                    {t.discover.nopeStamp}
+                  </motion.div>
+
+                  {/* Visual */}
+                  <div className="relative flex-1 min-h-0 overflow-hidden" style={{ background: `linear-gradient(165deg, ${rankColor}30 0%, ${rankColor}08 45%, var(--surface-1) 100%)` }}>
+                    {p.avatar_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.avatar_url} alt={p.display_name} className="w-full h-full object-cover" draggable={false} />
+                    ) : (() => {
+                      const portrait = p.agent_mains?.[0] ? getAgentPortrait(p.agent_mains[0]) : null
+                      return portrait ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={portrait} alt={p.agent_mains![0]} draggable={false} className="absolute inset-0 w-full h-full"
+                          style={{ objectFit: "contain", objectPosition: "bottom center", filter: `drop-shadow(0 0 32px ${rankColor}60)` }} />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          {p.rank ? <RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={120} /> : (
+                            <span className="text-8xl font-black" style={{ color: rankColor }}>{p.display_name?.[0]?.toUpperCase() ?? "?"}</span>
+                          )}
+                        </div>
+                      )
+                    })()}
+                    <div className="absolute inset-x-0 bottom-0 h-2/3 pointer-events-none" style={{ background: "linear-gradient(to top, var(--surface-1) 8%, rgba(16,18,22,0.6) 45%, transparent)" }} />
+
+                    {/* Top chips */}
+                    <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2">
+                      {p.rank ? (
+                        <span className="badge glass !h-7 !text-xs" style={{ color: rankColor, borderColor: `${rankColor}50` }}>
+                          <RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={16} /> {p.rank}
+                        </span>
+                      ) : <span />}
+                      {compat !== null && (
+                        <span className="badge glass !h-7 !text-xs tabular" style={{ color: compatColor }}>{compat}% {t.ui.compat}</span>
+                      )}
+                    </div>
+
+                    {/* Identity overlay */}
+                    <div className="absolute inset-x-0 bottom-0 px-5 pb-3">
+                      <div className="flex items-center gap-2 mb-1">
+                        <h2 className="text-[26px] font-bold tracking-tight leading-tight truncate">{p.display_name}</h2>
+                        {isOnline(p) && <span className="live-dot" title={t.discover.online} />}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                        {p.region && <span className="uppercase font-semibold">{REGIONS.find((r) => r.value === p.region)?.label ?? p.region}</span>}
+                        {p.riot_name && <><span className="text-subtle">·</span><span className="truncate">{p.riot_name}#{p.riot_tag}</span></>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Details */}
+                  <div className="px-5 pb-5 pt-2 flex flex-col gap-3 shrink-0">
+                    {(ps || p.languages?.length || p.agent_mains?.length) ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {ps && <span className="badge" style={{ color: "#fff", background: "var(--accent-soft)", borderColor: "var(--accent-line)" }}><ps.icon size={11} />{ps.label}</span>}
+                        {p.agent_mains?.slice(0, 3).map((a) => <span key={a} className="badge">{a}</span>)}
+                        {p.languages?.slice(0, 2).map((l) => <span key={l} className="badge"><Globe size={10} />{l}</span>)}
+                      </div>
+                    ) : null}
+
+                    {p.bio && <p className="text-sm text-muted leading-snug line-clamp-2">{p.bio}</p>}
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <StatTile label="K/D" loading={statsPending} value={p.stats?.kd_ratio != null ? Number(p.stats.kd_ratio).toFixed(2) : null} accent={Number(p.stats?.kd_ratio) >= 1 ? rankColor : undefined} />
+                      <StatTile label="HS%" loading={statsPending} value={p.stats?.headshot_rate != null ? `${Number(p.stats.headshot_rate).toFixed(1)}%` : null} accent={Number(p.stats?.headshot_rate) >= 20 ? rankColor : undefined} />
+                      <StatTile label="Wins" loading={statsPending} value={p.stats?.wins != null ? p.stats.wins : null} />
+                    </div>
+
+                    {(p.discord_tag || p.instagram_url || p.reddit_url || p.github_url) && (
+                      <div className="flex items-center gap-1.5 flex-wrap" onPointerDown={(e) => e.stopPropagation()}>
+                        {p.discord_tag && (
+                          <button className="badge !h-7 interactive" style={{ color: "#a5acf7" }}
+                            onClick={() => { navigator.clipboard.writeText(p.discord_tag!); setCopied(true) }}>
+                            <DiscordIcon size={12} />{p.discord_tag}{copied ? <Check size={11} /> : <Copy size={11} />}
+                          </button>
+                        )}
+                        {p.instagram_url && <a href={toUrl(p.instagram_url)} target="_blank" rel="noopener noreferrer" className="badge !h-7 interactive">Instagram</a>}
+                        {p.reddit_url && <a href={toUrl(p.reddit_url)} target="_blank" rel="noopener noreferrer" className="badge !h-7 interactive">Reddit</a>}
+                        {p.github_url && <a href={toUrl(p.github_url)} target="_blank" rel="noopener noreferrer" className="badge !h-7 interactive">GitHub</a>}
+                      </div>
+                    )}
+                  </div>
+                </motion.article>
+              </AnimatePresence>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center gap-5 mt-6">
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("left")} aria-label={t.ui.pass}
+                className="w-16 h-16 rounded-full flex items-center justify-center surface" style={{ borderRadius: 999, borderColor: "var(--border-bright)" }}>
+                <X size={26} style={{ color: "var(--muted)" }} />
+              </motion.button>
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("right")} aria-label={t.ui.like}
+                className="w-20 h-20 rounded-full flex items-center justify-center pulse-glow" style={{ background: "var(--accent)" }}>
+                <Heart size={32} fill="#fff" color="#fff" />
+              </motion.button>
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => setShowFilters(true)} aria-label={t.discover.filter}
+                className="w-16 h-16 rounded-full flex items-center justify-center surface" style={{ borderRadius: 999, borderColor: "var(--border-bright)" }}>
+                <SlidersHorizontal size={22} style={{ color: "var(--muted)" }} />
+              </motion.button>
+            </div>
+            <p className="hidden md:block text-xs text-subtle mt-4">{t.ui.shortcuts}</p>
+          </>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {matchedProfile && <MatchModal profile={matchedProfile} myProfile={myProfile} onClose={() => setMatchedProfile(null)} />}
+      </AnimatePresence>
+    </div>
+  )
+}

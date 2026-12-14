@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
-import { Loader2, CheckCircle, AlertCircle, Shield, Zap, Users, ChevronRight, ChevronLeft } from "lucide-react"
+import { Loader2, CheckCircle, AlertCircle, Shield, Zap, Users, ChevronRight, ChevronLeft, Gamepad2 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { REGIONS } from "@/lib/ranks"
 import RankIcon from "@/components/RankIcon"
@@ -100,7 +100,7 @@ export default function OnboardingPage() {
               <div key={s.label} className="flex items-center gap-3">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all"
-                    style={done ? { background: s.color, color: "#000" } : active ? { background: `${s.color}20`, border: `1px solid ${s.color}`, color: s.color } : { background: "var(--card)", border: "1px solid var(--border)", color: "#444" }}>
+                    style={done ? { background: s.color, color: "#000" } : active ? { background: `${s.color}20`, border: `1px solid ${s.color}`, color: s.color } : { background: "var(--card)", border: "1px solid var(--border)", color: "var(--subtle)" }}>
                     {done ? <CheckCircle size={14} /> : i + 1}
                   </div>
                   <span className="text-xs hidden sm:block" style={{ color: active || done ? "var(--foreground)" : "#444" }}>{s.label}</span>
@@ -121,7 +121,7 @@ export default function OnboardingPage() {
               style={{ background: "var(--card)", border: "1px solid var(--border)" }}>
               <div className="w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-6"
                 style={{ background: "rgba(255,70,85,0.1)", border: "1px solid rgba(255,70,85,0.2)" }}>
-                <span className="text-4xl">🎮</span>
+                <Gamepad2 size={34} style={{ color: "var(--accent)" }} />
               </div>
               <h1 className="text-3xl font-black mb-3">Willkommen bei ValoPickr!</h1>
               <p className="mb-8 leading-relaxed" style={{ color: "var(--muted)" }}>
@@ -131,7 +131,7 @@ export default function OnboardingPage() {
               <div className="flex flex-col gap-3 mb-6">
                 {TUTORIAL_STEPS.map((s, i) => (
                   <div key={s.label} className="flex items-center gap-4 p-3 rounded-xl text-left"
-                    style={{ background: "#0a0a12", border: "1px solid var(--border)" }}>
+                    style={{ background: "rgba(0,0,0,0.3)", border: "1px solid var(--border)" }}>
                     <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
                       style={{ background: `${s.color}15`, border: `1px solid ${s.color}30` }}>
                       <s.icon size={18} style={{ color: s.color }} />
@@ -146,7 +146,7 @@ export default function OnboardingPage() {
               <button onClick={() => setStep("link")} className="btn-primary w-full flex items-center justify-center gap-2 py-4 rounded-xl font-bold">
                 Los geht&apos;s <ChevronRight size={18} />
               </button>
-              <button onClick={() => router.push("/discover")} className="mt-3 text-sm w-full py-2" style={{ color: "#444" }}>
+              <button onClick={() => router.push("/discover")} className="mt-3 text-sm w-full py-2" style={{ color: "var(--subtle)" }}>
                 Überspringen
               </button>
             </motion.div>
@@ -175,7 +175,7 @@ export default function OnboardingPage() {
                   <label className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Region</label>
                   <select value={region} onChange={e => setRegion(e.target.value)}
                     className="px-4 py-3 rounded-xl text-sm"
-                    style={{ background: "#0a0a12", border: "1px solid var(--border)", color: "var(--foreground)" }}>
+                    style={{ background: "rgba(0,0,0,0.3)", border: "1px solid var(--border)", color: "var(--foreground)" }}>
                     {REGIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
                 </div>
@@ -186,11 +186,11 @@ export default function OnboardingPage() {
                     <input type="text" value={riotName} onChange={e => setRiotName(e.target.value)}
                       placeholder="DeinName" required
                       className="px-4 py-3 rounded-xl text-sm"
-                      style={{ background: "#0a0a12", border: "1px solid var(--border)", color: "var(--foreground)" }} />
+                      style={{ background: "rgba(0,0,0,0.3)", border: "1px solid var(--border)", color: "var(--foreground)" }} />
                   </div>
                   <div className="flex flex-col gap-1.5 w-32">
                     <label className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Tag</label>
-                    <div className="flex items-center gap-1 px-3 py-3 rounded-xl" style={{ background: "#0a0a12", border: "1px solid var(--border)" }}>
+                    <div className="flex items-center gap-1 px-3 py-3 rounded-xl" style={{ background: "rgba(0,0,0,0.3)", border: "1px solid var(--border)" }}>
                       <span style={{ color: "#555" }}>#</span>
                       <input type="text" value={riotTag} onChange={e => setRiotTag(e.target.value)}
                         placeholder="EUW" required maxLength={5}
@@ -214,7 +214,7 @@ export default function OnboardingPage() {
                 </button>
               </form>
 
-              <button onClick={() => router.push("/discover")} className="mt-3 text-sm w-full py-2 text-center" style={{ color: "#444" }}>
+              <button onClick={() => router.push("/discover")} className="mt-3 text-sm w-full py-2 text-center" style={{ color: "var(--subtle)" }}>
                 Überspringen
               </button>
             </motion.div>
