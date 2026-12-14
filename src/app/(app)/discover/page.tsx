@@ -16,21 +16,20 @@ import { DiscordIcon, EmptyState, StatTile } from "@/components/ui"
 
 type ProfileWithStats = Profile & { stats?: ValorantStats | null }
 
-function getCompatScore(me: Profile, other: ProfileWithStats): number {
-  let score = 0
-  if (me.region && me.region === other.region) score += 30
-  if (me.rank_tier && other.rank_tier) {
-    const diff = Math.abs(getRankIndex(me.rank_tier) - getRankIndex(other.rank_tier))
-    score += Math.max(0, 30 - diff * 7)
-  }
-  if (me.playstyle && me.playstyle === other.playstyle) score += 20
+function getCompatParts(me: Profile, other: ProfileWithStats) {
   const myL = me.languages ?? []
   const otherL = other.languages ?? []
-  if (myL.length > 0 && otherL.length > 0) {
-    const overlap = myL.filter(l => otherL.includes(l)).length
-    score += Math.round((overlap / Math.max(myL.length, otherL.length)) * 20)
-  }
-  return Math.min(100, score)
+  const diff = me.rank_tier && other.rank_tier ? Math.abs(getRankIndex(me.rank_tier) - getRankIndex(other.rank_tier)) : null
+  return [
+    { label: "Region", pts: me.region && me.region === other.region ? 30 : 0, max: 30 },
+    { label: "Rang-Abstand", pts: diff == null ? 0 : Math.max(0, 30 - diff * 7), max: 30 },
+    { label: "Spielstil", pts: me.playstyle && me.playstyle === other.playstyle ? 20 : 0, max: 20 },
+    { label: "Sprachen", pts: myL.length && otherL.length ? Math.round((myL.filter((l) => otherL.includes(l)).length / Math.max(myL.length, otherL.length)) * 20) : 0, max: 20 },
+  ]
+}
+
+function getCompatScore(me: Profile, other: ProfileWithStats): number {
+  return Math.min(100, getCompatParts(me, other).reduce((n, p) => n + p.pts, 0))
 }
 
 function isOnline(profile: ProfileWithStats): boolean {
@@ -242,7 +241,10 @@ export default function DiscoverPage() {
         {showFilters && <RankFilterPanel value={rankFilter} onChange={setRankFilter} onClose={() => setShowFilters(false)} />}
       </AnimatePresence>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-6">
+      <div className="relative flex-1 flex items-center justify-center gap-10 px-4 py-6 overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none transition-[background] duration-700" style={{ background: p ? `radial-gradient(700px 500px at 50% 40%, ${rankColor}1c, transparent 70%)` : undefined }} />
+        <div className="absolute inset-0 grid-bg pointer-events-none" style={{ maskImage: "radial-gradient(ellipse at center, #000 20%, transparent 70%)", WebkitMaskImage: "radial-gradient(ellipse at center, #000 20%, transparent 70%)" }} />
+        <div className="relative flex flex-col items-center">
         {loading ? (
           <div className={`${CARD} rounded-[22px] surface overflow-hidden flex flex-col`} aria-busy="true" aria-label={t.discover.loading}>
             <div className="skeleton !rounded-none flex-1" />
@@ -303,9 +305,13 @@ export default function DiscoverPage() {
                         <img src={portrait} alt={p.agent_mains![0]} draggable={false} className="absolute inset-0 w-full h-full"
                           style={{ objectFit: "contain", objectPosition: "bottom center", filter: `drop-shadow(0 0 32px ${rankColor}60)` }} />
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          {p.rank ? <RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={120} /> : (
-                            <span className="text-8xl font-black" style={{ color: rankColor }}>{p.display_name?.[0]?.toUpperCase() ?? "?"}</span>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 overflow-hidden">
+                          <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: `repeating-linear-gradient(-45deg, ${rankColor} 0 2px, transparent 2px 22px)` }} />
+                          <span className="absolute display select-none leading-none" style={{ fontSize: 340, color: `${rankColor}14` }}>{p.display_name?.[0]?.toUpperCase() ?? "?"}</span>
+                          {p.rank ? <span className="relative float"><RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={132} /></span> : (
+                            <span className="relative w-28 h-28 rounded-full flex items-center justify-center display text-6xl" style={{ background: `${rankColor}22`, color: rankColor, boxShadow: `0 0 0 1px ${rankColor}55, 0 0 60px ${rankColor}40` }}>
+                              {p.display_name?.[0]?.toUpperCase() ?? "?"}
+                            </span>
                           )}
                         </div>
                       )
@@ -349,11 +355,13 @@ export default function DiscoverPage() {
 
                     {p.bio && <p className="text-sm text-muted leading-snug line-clamp-2">{p.bio}</p>}
 
-                    <div className="grid grid-cols-3 gap-2">
+                    {(p.stats || statsPending) ? <div className="grid grid-cols-3 gap-2">
                       <StatTile label="K/D" loading={statsPending} value={p.stats?.kd_ratio != null ? Number(p.stats.kd_ratio).toFixed(2) : null} accent={Number(p.stats?.kd_ratio) >= 1 ? rankColor : undefined} />
                       <StatTile label="HS%" loading={statsPending} value={p.stats?.headshot_rate != null ? `${Number(p.stats.headshot_rate).toFixed(1)}%` : null} accent={Number(p.stats?.headshot_rate) >= 20 ? rankColor : undefined} />
                       <StatTile label="Wins" loading={statsPending} value={p.stats?.wins != null ? p.stats.wins : null} />
-                    </div>
+                    </div> : (
+                      <p className="text-xs text-subtle surface-inset px-3 py-2.5">{p.riot_name ? "Stats noch nicht synchronisiert" : "Noch kein Riot-Account verknüpft"}</p>
+                    )}
 
                     {(p.discord_tag || p.instagram_url || p.reddit_url || p.github_url) && (
                       <div className="flex items-center gap-1.5 flex-wrap" onPointerDown={(e) => e.stopPropagation()}>
@@ -390,6 +398,40 @@ export default function DiscoverPage() {
             </div>
             <p className="hidden md:block text-xs text-subtle mt-4">{t.ui.shortcuts}</p>
           </>
+        )}
+        </div>
+
+        {/* Why you match (desktop) */}
+        {p && myProfile && !loading && (
+          <aside className="relative hidden xl:flex flex-col gap-4 w-[280px] self-center">
+            <div className="glass-card p-5">
+              <div className="flex items-baseline justify-between mb-4">
+                <h3 className="font-semibold text-sm">Warum ihr passt</h3>
+                <span className="text-2xl font-bold tabular" style={{ color: compatColor }}>{compat}%</span>
+              </div>
+              <ul className="flex flex-col gap-3">
+                {getCompatParts(myProfile, p).map((c) => (
+                  <li key={c.label}>
+                    <div className="flex justify-between text-xs mb-1.5"><span className="text-muted">{c.label}</span><span className="tabular font-semibold">{c.pts}/{c.max}</span></div>
+                    <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--surface-3)" }}>
+                      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${(c.pts / c.max) * 100}%`, background: compatColor }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="glass-card p-5 text-xs text-muted flex flex-col gap-2">
+              <p className="font-semibold text-sm text-white mb-1">Als Nächstes</p>
+              {profiles.slice(currentIndex + 1, currentIndex + 4).map((n) => (
+                <div key={n.id} className="flex items-center gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: getRankColor(n.rank_tier ?? "iron") }} />
+                  <span className="truncate flex-1">{n.display_name}</span>
+                  <span style={{ color: getRankColor(n.rank_tier ?? "iron") }}>{n.rank ?? "—"}</span>
+                </div>
+              ))}
+              {remaining <= 1 && <p>Keine weiteren Profile.</p>}
+            </div>
+          </aside>
         )}
       </div>
 

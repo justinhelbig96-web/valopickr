@@ -33,6 +33,17 @@ export async function proxy(request: NextRequest) {
   const authRoutes = ['/auth/login', '/auth/register']
   const pathname = request.nextUrl.pathname
 
+  // OAuth can land on the Site URL ("/?code=…") instead of the callback — forward it.
+  if (pathname === '/' && request.nextUrl.searchParams.has('code')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/auth/callback'
+    return NextResponse.redirect(url)
+  }
+
+  if (user && pathname === '/') {
+    return NextResponse.redirect(new URL('/dashboard', request.url))
+  }
+
   if (!user && protectedRoutes.some((r) => pathname.startsWith(r))) {
     return NextResponse.redirect(new URL('/auth/login', request.url))
   }
