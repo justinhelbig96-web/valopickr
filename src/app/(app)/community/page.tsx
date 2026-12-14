@@ -8,10 +8,12 @@ import type { Group } from "@/types/database"
 import { REGIONS } from "@/lib/ranks"
 import RoomChat from "@/components/RoomChat"
 import { EmptyState, PageLoader } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 type GroupRow = Group & { count: number; member: boolean }
 
 export default function CommunityPage() {
+  const tr = useTr()
   const supabase = createClient()
   const [myId, setMyId] = useState("")
   const [tab, setTab] = useState<"global" | "groups" | "lfg">("lfg")
@@ -88,9 +90,9 @@ export default function CommunityPage() {
           </div>
         )}
         {active ? (
-          active.owner_id !== myId && <button onClick={() => leave(active)} className="btn btn-ghost btn-sm"><LogOut size={14} /> Verlassen</button>
+          active.owner_id !== myId && <button onClick={() => leave(active)} className="btn btn-ghost btn-sm"><LogOut size={14} /> {tr("Verlassen")}</button>
         ) : tab === "groups" && (
-          <button onClick={() => setCreating((c) => !c)} className="btn btn-primary btn-sm"><Plus size={15} /> Gruppe</button>
+          <button onClick={() => setCreating((c) => !c)} className="btn btn-primary btn-sm"><Plus size={15} /> {tr("Gruppe")}</button>
         )}
       </div>
 
@@ -99,27 +101,27 @@ export default function CommunityPage() {
       ) : tab === "lfg" ? (
         <LfgBoard myId={myId} isAdmin={isAdmin} />
       ) : tab === "global" ? (
-        <RoomChat groupId={null} myId={myId} placeholder="Schreib in den globalen Chat…" />
+        <RoomChat groupId={null} myId={myId} placeholder={tr("Schreib in den globalen Chat…")} />
       ) : (
         <div className="page !pt-5 overflow-y-auto">
           {error && <p className="text-sm mb-4" style={{ color: "#ff8a94" }}>{error}</p>}
           {creating && (
             <form onSubmit={create} className="surface p-5 mb-5 grid md:grid-cols-[1fr_1fr_120px_100px_auto] gap-3 items-end">
-              <label className="flex flex-col gap-1.5"><span className="label">Name</span>
-                <input className="input" required minLength={3} maxLength={40} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="z. B. EU Diamond Grind" /></label>
-              <label className="flex flex-col gap-1.5"><span className="label">Beschreibung</span>
-                <input className="input" maxLength={200} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Wer passt rein?" /></label>
-              <label className="flex flex-col gap-1.5"><span className="label">Region</span>
+              <label className="flex flex-col gap-1.5"><span className="label">{tr("Name")}</span>
+                <input className="input" required minLength={3} maxLength={40} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr("z. B. EU Diamond Grind")} /></label>
+              <label className="flex flex-col gap-1.5"><span className="label">{tr("Beschreibung")}</span>
+                <input className="input" maxLength={200} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder={tr("Wer passt rein?")} /></label>
+              <label className="flex flex-col gap-1.5"><span className="label">{tr("Region")}</span>
                 <select className="input" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })}>
                   {REGIONS.map((r) => <option key={r.value} value={r.value}>{r.value.toUpperCase()}</option>)}
                 </select></label>
-              <label className="flex flex-col gap-1.5"><span className="label">Plätze</span>
+              <label className="flex flex-col gap-1.5"><span className="label">{tr("Plätze")}</span>
                 <input className="input" type="number" min={2} max={10} value={form.max} onChange={(e) => setForm({ ...form, max: +e.target.value })} /></label>
-              <button className="btn btn-primary h-11">Erstellen</button>
+              <button className="btn btn-primary h-11">{tr("Erstellen")}</button>
             </form>
           )}
           {groups === null ? <PageLoader /> : groups.length === 0 ? (
-            <EmptyState icon={Users} title="Noch keine Gruppen" text="Erstelle die erste Gruppe und such dir ein Team." />
+            <EmptyState icon={Users} title={tr("Noch keine Gruppen")} text={tr("Erstelle die erste Gruppe und such dir ein Team.")} />
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {groups.map((g) => {
@@ -135,8 +137,8 @@ export default function CommunityPage() {
                       <span className="text-xs text-muted tabular flex items-center gap-1.5">
                         {g.owner_id === myId && <Crown size={12} style={{ color: "var(--warning)" }} />}<Users size={12} /> {g.count}/{g.max_members}
                       </span>
-                      {g.member ? <button onClick={() => setActive(g)} className="btn btn-secondary btn-sm">Öffnen</button>
-                        : <button onClick={() => join(g)} disabled={full} className="btn btn-primary btn-sm">{full ? "Voll" : "Beitreten"}</button>}
+                      {g.member ? <button onClick={() => setActive(g)} className="btn btn-secondary btn-sm">{tr("Öffnen")}</button>
+                        : <button onClick={() => join(g)} disabled={full} className="btn btn-primary btn-sm">{full ? tr("Voll") : tr("Beitreten")}</button>}
                     </div>
                   </div>
                 )

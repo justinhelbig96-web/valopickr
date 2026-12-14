@@ -11,10 +11,12 @@ import RankIcon from "@/components/RankIcon"
 import { Avatar, PageLoader, StatTile } from "@/components/ui"
 import { useLanguage } from "@/contexts/LanguageContext"
 import { profileChecklist } from "@/lib/profile"
+import { useTr } from "@/lib/i18n"
 
 type Recent = Match & { partner: Profile | undefined }
 
 export default function DashboardPage() {
+  const tr = useTr()
   const { t } = useLanguage()
   const [me, setMe] = useState<Profile | null>(null)
   const [stats, setStats] = useState<ValorantStats | null>(null)
@@ -147,19 +149,19 @@ export default function DashboardPage() {
             <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(300px 140px at 100% 0%, rgba(242,181,68,0.14), transparent)" }} />
             <div className="relative">
               <div className="flex items-center justify-between mb-1">
-                <h2 className="font-semibold flex items-center gap-2"><Gift size={16} style={{ color: "var(--warning)" }} /> Freunde einladen</h2>
+                <h2 className="font-semibold flex items-center gap-2"><Gift size={16} style={{ color: "var(--warning)" }} /> {tr("Freunde einladen")}</h2>
                 {vipActive && <span className="badge" style={{ color: "var(--warning)", borderColor: "rgba(242,181,68,0.4)" }}><Crown size={11} /> VIP bis {new Date(me!.vip_until!).toLocaleDateString("de")}</span>}
               </div>
-              <p className="text-xs text-muted mb-4">Alle 3 Einladungen: 7 Tage VIP. VIPs können jeden direkt anschreiben – ohne Match.</p>
+              <p className="text-xs text-muted mb-4">{tr("Alle 3 Einladungen: 7 Tage VIP. VIPs können jeden direkt anschreiben – ohne Match.")}</p>
               <div className="flex gap-1.5 mb-3">
                 {[0, 1, 2].map((i) => <span key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i < invites % 3 ? "var(--warning)" : "var(--surface-3)" }} />)}
               </div>
-              <p className="text-xs text-subtle mb-3 tabular">{invites} eingeladen · noch {3 - (invites % 3)} bis zum nächsten Bonus</p>
+              <p className="text-xs text-subtle mb-3 tabular">{tr("{n} eingeladen · noch {m} bis zum nächsten Bonus", { n: invites, m: 3 - (invites % 3) })}</p>
               {me?.invite_code ? (
                 <button onClick={() => { navigator.clipboard.writeText(`${location.origin}/auth/register?ref=${me.invite_code}`); setCopied(true) }} className="btn btn-secondary btn-sm w-full">
-                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Link kopiert" : "Einladungslink kopieren"}
+                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? tr("Link kopiert") : tr("Einladungslink kopieren")}
                 </button>
-              ) : <p className="text-xs text-subtle">Einladungscode wird nach dem Datenbank-Update verfügbar.</p>}
+              ) : <p className="text-xs text-subtle">{tr("Einladungscode wird nach dem Datenbank-Update verfügbar.")}</p>}
             </div>
           </motion.section>
 
@@ -178,7 +180,7 @@ export default function DashboardPage() {
               {checklist.map((c) => (
                 <li key={c.label} className="flex items-center gap-2 text-sm" style={{ color: c.done ? "var(--foreground)" : "var(--subtle)" }}>
                   {c.done ? <Check size={14} style={{ color: "var(--success)" }} /> : <Circle size={14} />}
-                  {c.label}
+                  {tr(c.label)}
                 </li>
               ))}
             </ul>

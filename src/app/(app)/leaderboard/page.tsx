@@ -9,6 +9,7 @@ import { getRankColor, REGIONS } from "@/lib/ranks"
 import RankIcon from "@/components/RankIcon"
 import { Avatar, EmptyState, PageHeader } from "@/components/ui"
 import { useLanguage } from "@/contexts/LanguageContext"
+import { useTr } from "@/lib/i18n"
 
 type LeaderboardEntry = {
   id: string
@@ -26,6 +27,7 @@ type SortKey = "rank" | "kd" | "hs" | "wins"
 const MEDAL = ["#F5C451", "#C9CED6", "#CD8A4B"]
 
 export default function LeaderboardPage() {
+  const tr = useTr()
   const { t } = useLanguage()
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -146,8 +148,8 @@ export default function LeaderboardPage() {
                     </div>
                     <span className="text-sm font-semibold tabular text-right flex items-center justify-end gap-2" style={{ color: Number(e.stats?.kd_ratio) >= 1 ? "var(--foreground)" : "var(--muted)" }}>
                       {vip && e.id !== vip.id && (
-                        <button onClick={() => directMessage(e.id)} title={vip.active ? "Direkt anschreiben (VIP)" : "VIP: über Einladungen freischalten"}
-                          className="btn btn-ghost btn-icon btn-sm !w-7 !h-7" style={{ color: vip.active ? "var(--warning)" : "var(--subtle)" }} aria-label="Direkt anschreiben">
+                        <button onClick={() => directMessage(e.id)} title={vip.active ? tr("Direkt anschreiben (VIP)") : "VIP: über Einladungen freischalten"}
+                          className="btn btn-ghost btn-icon btn-sm !w-7 !h-7" style={{ color: vip.active ? "var(--warning)" : "var(--subtle)" }} aria-label={tr("Direkt anschreiben")}>
                           <Send size={13} />
                         </button>
                       )}

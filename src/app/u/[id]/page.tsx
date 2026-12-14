@@ -8,6 +8,7 @@ import { getPlaystyle, getGender } from "@/lib/playstyles"
 import { Avatar, Logo, StatTile } from "@/components/ui"
 import RankIcon from "@/components/RankIcon"
 import ReportButton from "@/components/ReportButton"
+import Tr from "@/components/Tr"
 
 type Props = { params: Promise<{ id: string }> }
 const UUID = /^[0-9a-f-]{36}$/i
@@ -46,7 +47,7 @@ export default async function PublicProfile({ params }: Props) {
       <header className="glass border-b h-16 flex items-center" style={{ borderColor: "var(--border)" }}>
         <div className="max-w-3xl w-full mx-auto px-4 flex items-center justify-between">
           <Logo />
-          <Link href="/auth/register" className="btn btn-primary btn-sm">Kostenlos starten</Link>
+          <Link href="/auth/register" className="btn btn-primary btn-sm"><Tr k="Kostenlos starten" /></Link>
         </div>
       </header>
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-10">
@@ -60,7 +61,7 @@ export default async function PublicProfile({ params }: Props) {
               <div className="flex flex-wrap justify-center sm:justify-start gap-1.5 mt-3">
                 {p.rank && <span className="badge" style={{ color, borderColor: `${color}45`, background: `${color}12` }}><RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={14} />{p.rank}</span>}
                 {p.region && <span className="badge">{REGIONS.find((r) => r.value === p.region)?.label ?? p.region}</span>}
-                {gender && <span className="badge">{gender.label}</span>}
+                {gender && <span className="badge"><Tr k={gender.label} /></span>}
                 {ps && <span className="badge"><ps.icon size={11} />{ps.label}</span>}
                 {total > 0 && <span className="badge" style={{ color: "var(--success)" }}><ThumbsUp size={11} />{Math.round(((rep?.up ?? 0) / total) * 100)}% ({total})</span>}
               </div>
@@ -72,29 +73,29 @@ export default async function PublicProfile({ params }: Props) {
 
         <div className="grid md:grid-cols-2 gap-4 mt-4">
           <section className="surface p-5">
-            <h2 className="font-semibold mb-3">Stats</h2>
+            <h2 className="font-semibold mb-3"><Tr k="Stats" /></h2>
             {stats ? (
               <div className="grid grid-cols-3 gap-2">
                 <StatTile label="K/D" value={Number(stats.kd_ratio).toFixed(2)} />
                 <StatTile label="HS%" value={`${Number(stats.headshot_rate).toFixed(1)}%`} />
                 <StatTile label="Wins" value={stats.wins} />
               </div>
-            ) : <p className="text-sm text-subtle">Keine Stats verknüpft.</p>}
+            ) : <p className="text-sm text-subtle"><Tr k="Keine Stats verknüpft." /></p>}
           </section>
           <section className="surface p-5">
-            <h2 className="font-semibold mb-3">Agents & Sprachen</h2>
+            <h2 className="font-semibold mb-3"><Tr k="Agents & Sprachen" /></h2>
             <div className="flex flex-wrap gap-1.5">
               {p.agent_mains?.map((a) => <span key={a} className="badge">{a}</span>)}
               {p.languages?.map((l) => <span key={l} className="badge"><Globe size={10} />{l}</span>)}
-              {!p.agent_mains?.length && !p.languages?.length && <p className="text-sm text-subtle">Keine Angaben.</p>}
+              {!p.agent_mains?.length && !p.languages?.length && <p className="text-sm text-subtle"><Tr k="Keine Angaben." /></p>}
             </div>
           </section>
         </div>
 
         <div className="surface p-6 mt-4 text-center">
-          <p className="font-semibold mb-1">Mit {p.display_name} spielen?</p>
-          <p className="text-sm text-muted mb-4">Erstelle ein kostenloses Profil und finde dein Duo.</p>
-          <Link href="/discover" className="btn btn-primary">Zum Duo-Finder <ArrowRight size={15} /></Link>
+          <p className="font-semibold mb-1"><Tr k="Mit {name} spielen?" vars={{ name: p.display_name }} /></p>
+          <p className="text-sm text-muted mb-4"><Tr k="Erstelle ein kostenloses Profil und finde dein Duo." /></p>
+          <Link href="/discover" className="btn btn-primary"><Tr k="Zum Duo-Finder" /> <ArrowRight size={15} /></Link>
         </div>
       </main>
     </div>

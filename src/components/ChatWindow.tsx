@@ -10,6 +10,7 @@ import ReportButton from "@/components/ReportButton"
 import { Avatar, DiscordIcon } from "@/components/ui"
 import { toUrl } from "@/lib/playstyles"
 import { useLanguage } from "@/contexts/LanguageContext"
+import { useTr } from "@/lib/i18n"
 
 interface Props {
   match: Match
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function ChatWindow({ match, partner, myId, onBack }: Props) {
+  const tr = useTr()
   const [messages, setMessages] = useState<Message[]>([])
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
@@ -121,11 +123,11 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
             {copied ? <Check size={13} /> : <Copy size={13} />}
           </button>
         )}
-        <div className="hidden sm:flex items-center rounded-lg surface-2 p-0.5" title="Mitspieler bewerten">
-          <button onClick={() => rate(1)} aria-label="Positiv bewerten" className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === 1 ? "var(--success)" : "var(--subtle)" }}><ThumbsUp size={14} /></button>
-          <button onClick={() => rate(-1)} aria-label="Negativ bewerten" className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === -1 ? "var(--accent)" : "var(--subtle)" }}><ThumbsDown size={14} /></button>
+        <div className="hidden sm:flex items-center rounded-lg surface-2 p-0.5" title={tr("Mitspieler bewerten")}>
+          <button onClick={() => rate(1)} aria-label={tr("Positiv bewerten")} className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === 1 ? "var(--success)" : "var(--subtle)" }}><ThumbsUp size={14} /></button>
+          <button onClick={() => rate(-1)} aria-label={tr("Negativ bewerten")} className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === -1 ? "var(--accent)" : "var(--subtle)" }}><ThumbsDown size={14} /></button>
         </div>
-        <Link href={`/u/${partner.id}`} className="btn btn-ghost btn-icon btn-sm !w-8" aria-label="Profil ansehen" title="Profil ansehen"><ExternalLink size={14} /></Link>
+        <Link href={`/u/${partner.id}`} className="btn btn-ghost btn-icon btn-sm !w-8" aria-label={tr("Profil ansehen")} title={tr("Profil ansehen")}><ExternalLink size={14} /></Link>
         <ReportButton userId={partner.id} context={`chat:${match.id}`} />
         {socials.map((s) => (
           <a key={s.label} href={toUrl(s.url!)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ghost hidden md:inline-flex">{s.label}</a>
@@ -138,7 +140,7 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
           <Avatar profile={partner} size={72} />
           <p className="font-semibold mt-3">{partner.display_name}</p>
           <div className="flex sm:hidden items-center gap-2 mt-3">
-            <button onClick={() => rate(1)} className="chip !h-8" data-active={myRating === 1}><ThumbsUp size={13} /> Guter Mate</button>
+            <button onClick={() => rate(1)} className="chip !h-8" data-active={myRating === 1}><ThumbsUp size={13} /> {tr("Guter Mate")}</button>
             <button onClick={() => rate(-1)} className="chip !h-8" data-active={myRating === -1}><ThumbsDown size={13} /></button>
           </div>
           <p className="text-xs text-muted mt-1">

@@ -13,6 +13,7 @@ import { useLanguage } from "@/contexts/LanguageContext"
 import { PLAYSTYLES, LANGUAGES, GENDERS } from "@/lib/playstyles"
 import { profileChecklist } from "@/lib/profile"
 import { Avatar, PageHeader, PageLoader, StatTile } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 const AGENTS = [
   // Duelists
@@ -26,6 +27,7 @@ const AGENTS = [
 ]
 
 export default function ProfilePage() {
+  const tr = useTr()
   const router = useRouter()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stats, setStats] = useState<ValorantStats | null>(null)
@@ -96,7 +98,7 @@ export default function ProfilePage() {
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file || !profile) return
-    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) { alert("Bitte ein Bild unter 5 MB wählen."); return }
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) { alert(tr("Bitte ein Bild unter 5 MB wählen.")); return }
     setUploadingAvatar(true)
     const supabase = createClient()
     const ext = file.name.split(".").pop()
@@ -108,7 +110,7 @@ export default function ProfilePage() {
       await supabase.from("profiles").update({ avatar_url: url }).eq("id", profile.id)
       setProfile((p) => p ? { ...p, avatar_url: url } : p)
     } else {
-      alert(`Upload fehlgeschlagen: ${upErr.message}`)
+      alert(tr("Upload fehlgeschlagen: {e}", { e: upErr.message }))
     }
     setUploadingAvatar(false)
     if (fileInputRef.current) fileInputRef.current.value = ""
@@ -197,8 +199,8 @@ export default function ProfilePage() {
     <div className="page">
       <PageHeader title={t.ui.profile} subtitle={profile?.riot_name ? `${profile.riot_name}#${profile.riot_tag}` : undefined}
         actions={<>
-          {profile && <Link href={`/u/${profile.id}`} className="btn btn-secondary btn-sm">Öffentliches Profil</Link>}
-          {profile?.is_admin && <Link href="/admin" className="btn btn-secondary btn-sm"><Shield size={14} /> Admin</Link>}
+          {profile && <Link href={`/u/${profile.id}`} className="btn btn-secondary btn-sm">{tr("Öffentliches Profil")}</Link>}
+          {profile?.is_admin && <Link href="/admin" className="btn btn-secondary btn-sm"><Shield size={14} /> {tr("Admin")}</Link>}
           <button onClick={handleLogout} className="btn btn-ghost btn-sm"><LogOut size={14} /> {t.profile.logout}</button>
         </>} />
 
@@ -313,10 +315,10 @@ export default function ProfilePage() {
             </label>
 
             <div className="flex flex-col gap-2.5">
-              <span className="label">Geschlecht <span className="text-subtle font-normal">(optional)</span></span>
+              <span className="label">{tr("Geschlecht")} <span className="text-subtle font-normal">{tr("(optional)")}</span></span>
               <div className="flex flex-wrap gap-2">
                 {GENDERS.map((g) => (
-                  <button key={g.value} type="button" onClick={() => setGender(gender === g.value ? "" : g.value)} className="chip" data-active={gender === g.value}>{g.label}</button>
+                  <button key={g.value} type="button" onClick={() => setGender(gender === g.value ? "" : g.value)} className="chip" data-active={gender === g.value}>{tr(g.label)}</button>
                 ))}
               </div>
             </div>

@@ -6,12 +6,14 @@ import { createClient } from "@/lib/supabase/client"
 import type { Profile } from "@/types/database"
 import { getRankColor } from "@/lib/ranks"
 import { Avatar } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 type Msg = { id: string; user_id: string; content: string; created_at: string }
 type Author = Pick<Profile, "id" | "display_name" | "avatar_url" | "rank_tier" | "rank" | "agent_mains">
 
 /** Multi-user chat room for global chat (groupId null) or a group. */
 export default function RoomChat({ groupId, myId, placeholder }: { groupId: string | null; myId: string; placeholder: string }) {
+  const tr = useTr()
   const table = groupId ? "group_messages" : "global_messages"
   const supabase = useRef(createClient()).current
   const [msgs, setMsgs] = useState<Msg[]>([])
@@ -61,7 +63,7 @@ export default function RoomChat({ groupId, myId, placeholder }: { groupId: stri
       ? await supabase.from("group_messages").insert({ group_id: groupId, user_id: myId, content })
       : await supabase.from("global_messages").insert({ user_id: myId, content })
     if (error) {
-      setError("Nachricht nicht gesendet (max. 1 Nachricht alle 3 Sekunden).")
+      setError(tr("Nachricht nicht gesendet (max. 1 Nachricht alle 3 Sekunden)."))
       setMsgs((p) => p.filter((m) => !(m.id.startsWith("tmp") && m.content === content)))
     }
   }
@@ -69,7 +71,7 @@ export default function RoomChat({ groupId, myId, placeholder }: { groupId: stri
   return (
     <div className="flex flex-col min-h-0 flex-1">
       <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 flex flex-col gap-3">
-        {msgs.length === 0 && <p className="text-sm text-subtle text-center py-10">Noch keine Nachrichten — schreib die erste!</p>}
+        {msgs.length === 0 && <p className="text-sm text-subtle text-center py-10">{tr("Noch keine Nachrichten — schreib die erste!")}</p>}
         {msgs.map((m, i) => {
           const a = authors[m.user_id]
           const cont = msgs[i - 1]?.user_id === m.user_id

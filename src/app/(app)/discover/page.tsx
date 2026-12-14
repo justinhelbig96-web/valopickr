@@ -9,6 +9,7 @@ import type { Profile, ValorantStats } from "@/types/database"
 import { Heart, X, Globe, RotateCcw, SlidersHorizontal, Layers, Copy, Check, Undo2, ThumbsUp, Crown } from "lucide-react"
 import Link from "next/link"
 import ReportButton from "@/components/ReportButton"
+import { useTr } from "@/lib/i18n"
 import MatchModal from "@/components/MatchModal"
 import RankFilterPanel, { type FilterValue } from "@/components/RankFilterPanel"
 import { getAgentPortrait } from "@/lib/agentImages"
@@ -45,6 +46,7 @@ const hashId = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0
 const CARD = "w-[min(400px,calc(100vw-32px))] h-[min(600px,calc(100dvh-250px))] min-h-[460px]"
 
 export default function DiscoverPage() {
+  const tr = useTr()
   const [profiles, setProfiles] = useState<ProfileWithStats[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -219,7 +221,7 @@ export default function DiscoverPage() {
     if (!lastSwiped || swipingRef.current) return
     const { error } = await createClient().rpc("vip_undo_swipe")
     if (error) {
-      setUndoMsg(error.message.includes("VIP") ? "Undo ist ein VIP-Feature" : "Undo nicht möglich")
+      setUndoMsg(error.message.includes("VIP") ? tr("Undo ist ein VIP-Feature") : tr("Undo nicht möglich"))
       setTimeout(() => setUndoMsg(null), 2500)
       return
     }
@@ -254,7 +256,7 @@ export default function DiscoverPage() {
             {!loading && <span className="badge tabular">{remaining}</span>}
           </div>
           <div className="flex items-center gap-2">
-            <Link href="/likes" className="btn btn-ghost btn-sm"><Heart size={14} /><span className="hidden sm:inline">Likes</span></Link>
+            <Link href="/likes" className="btn btn-ghost btn-sm"><Heart size={14} /><span className="hidden sm:inline">{tr("Likes")}</span></Link>
             <button onClick={fetchProfiles} className="btn btn-ghost btn-sm" aria-label={t.ui.refresh}><RotateCcw size={14} /><span className="hidden sm:inline">{t.ui.refresh}</span></button>
             <button onClick={() => setShowFilters(true)} className={`btn btn-sm ${activeFilters ? "btn-secondary" : "btn-ghost"}`} style={activeFilters ? { borderColor: "var(--accent-line)", color: "#fff" } : undefined}>
               <SlidersHorizontal size={14} /> {t.discover.filter}
@@ -363,7 +365,7 @@ export default function DiscoverPage() {
                         <h2 className="text-[26px] font-bold tracking-tight leading-tight truncate">{p.display_name}</h2>
                         {isOnline(p) && <span className="live-dot" title={t.discover.online} />}
                         {rep[p.id] && rep[p.id].up + rep[p.id].down > 0 && (
-                          <span className="badge !h-6 tabular" style={{ color: "var(--success)" }} title="Positive Bewertungen von Mitspielern">
+                          <span className="badge !h-6 tabular" style={{ color: "var(--success)" }} title={tr("Positive Bewertungen von Mitspielern")}>
                             <ThumbsUp size={11} /> {Math.round((rep[p.id].up / (rep[p.id].up + rep[p.id].down)) * 100)}%
                           </span>
                         )}
@@ -380,7 +382,7 @@ export default function DiscoverPage() {
                   <div className="px-5 pb-5 pt-2 flex flex-col gap-3 shrink-0">
                     {(ps || p.gender || p.languages?.length || p.agent_mains?.length) ? (
                       <div className="flex flex-wrap gap-1.5">
-                        {getGender(p.gender) && <span className="badge">{getGender(p.gender)!.label}</span>}
+                        {getGender(p.gender) && <span className="badge">{tr(getGender(p.gender)!.label)}</span>}
                         {ps && <span className="badge" style={{ color: "#fff", background: "var(--accent-soft)", borderColor: "var(--accent-line)" }}><ps.icon size={11} />{ps.label}</span>}
                         {p.agent_mains?.slice(0, 3).map((a) => <span key={a} className="badge">{a}</span>)}
                         {p.languages?.slice(0, 2).map((l) => <span key={l} className="badge"><Globe size={10} />{l}</span>)}
@@ -394,7 +396,7 @@ export default function DiscoverPage() {
                       <StatTile label="HS%" loading={statsPending} value={p.stats?.headshot_rate != null ? `${Number(p.stats.headshot_rate).toFixed(1)}%` : null} accent={Number(p.stats?.headshot_rate) >= 20 ? rankColor : undefined} />
                       <StatTile label="Wins" loading={statsPending} value={p.stats?.wins != null ? p.stats.wins : null} />
                     </div> : (
-                      <p className="text-xs text-subtle surface-inset px-3 py-2.5">{p.riot_name ? "Stats noch nicht synchronisiert" : "Noch kein Riot-Account verknüpft"}</p>
+                      <p className="text-xs text-subtle surface-inset px-3 py-2.5">{p.riot_name ? tr("Stats noch nicht synchronisiert") : tr("Noch kein Riot-Account verknüpft")}</p>
                     )}
 
                     {(p.discord_tag || p.instagram_url || p.reddit_url || p.github_url) && (
@@ -417,7 +419,7 @@ export default function DiscoverPage() {
 
             {/* Actions */}
             <div className="flex items-center gap-4 mt-6">
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={undo} disabled={!lastSwiped} aria-label="Undo (VIP)" title="Letzten Swipe zurücknehmen (VIP)"
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={undo} disabled={!lastSwiped} aria-label={tr("Undo (VIP)")} title={tr("Letzten Swipe zurücknehmen (VIP)")}
                 className="relative w-12 h-12 rounded-full flex items-center justify-center surface disabled:opacity-40" style={{ borderRadius: 999, borderColor: "rgba(242,181,68,0.35)" }}>
                 <Undo2 size={18} style={{ color: "var(--warning)" }} />
                 <Crown size={10} className="absolute -top-0.5 -right-0.5" style={{ color: "var(--warning)" }} />
@@ -435,7 +437,7 @@ export default function DiscoverPage() {
                 <SlidersHorizontal size={22} style={{ color: "var(--muted)" }} />
               </motion.button>
             </div>
-            {undoMsg ? <Link href="/dashboard" className="text-xs mt-4" style={{ color: "var(--warning)" }}>{undoMsg} – per Einladung freischalten</Link>
+            {undoMsg ? <Link href="/dashboard" className="text-xs mt-4" style={{ color: "var(--warning)" }}>{undoMsg} {tr("– per Einladung freischalten")}</Link>
               : <p className="hidden md:block text-xs text-subtle mt-4">{t.ui.shortcuts}</p>}
           </>
         )}
@@ -446,13 +448,13 @@ export default function DiscoverPage() {
           <aside className="relative hidden xl:flex flex-col gap-4 w-[280px] self-center">
             <div className="glass-card p-5">
               <div className="flex items-baseline justify-between mb-4">
-                <h3 className="font-semibold text-sm">Warum ihr passt</h3>
+                <h3 className="font-semibold text-sm">{tr("Warum ihr passt")}</h3>
                 <span className="text-2xl font-bold tabular" style={{ color: compatColor }}>{compat}%</span>
               </div>
               <ul className="flex flex-col gap-3">
                 {getCompatParts(myProfile, p).map((c) => (
                   <li key={c.label}>
-                    <div className="flex justify-between text-xs mb-1.5"><span className="text-muted">{c.label}</span><span className="tabular font-semibold">{c.pts}/{c.max}</span></div>
+                    <div className="flex justify-between text-xs mb-1.5"><span className="text-muted">{tr(c.label)}</span><span className="tabular font-semibold">{c.pts}/{c.max}</span></div>
                     <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--surface-3)" }}>
                       <div className="h-full rounded-full transition-all duration-500" style={{ width: `${(c.pts / c.max) * 100}%`, background: compatColor }} />
                     </div>
@@ -461,7 +463,7 @@ export default function DiscoverPage() {
               </ul>
             </div>
             <div className="glass-card p-5 text-xs text-muted flex flex-col gap-2">
-              <p className="font-semibold text-sm text-white mb-1">Als Nächstes</p>
+              <p className="font-semibold text-sm text-white mb-1">{tr("Als Nächstes")}</p>
               {profiles.slice(currentIndex + 1, currentIndex + 4).map((n) => (
                 <div key={n.id} className="flex items-center gap-2.5">
                   <span className="w-1.5 h-1.5 rounded-full" style={{ background: getRankColor(n.rank_tier ?? "iron") }} />
@@ -469,7 +471,7 @@ export default function DiscoverPage() {
                   <span style={{ color: getRankColor(n.rank_tier ?? "iron") }}>{n.rank ?? "—"}</span>
                 </div>
               ))}
-              {remaining <= 1 && <p>Keine weiteren Profile.</p>}
+              {remaining <= 1 && <p>{tr("Keine weiteren Profile.")}</p>}
             </div>
           </aside>
         )}

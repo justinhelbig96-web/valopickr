@@ -6,6 +6,7 @@ import { RANKS, REGIONS } from "@/lib/ranks"
 import { X, SlidersHorizontal } from "lucide-react"
 import { TierIcon } from "@/components/RankIcon"
 import { PLAYSTYLES, LANGUAGES } from "@/lib/playstyles"
+import { useTr } from "@/lib/i18n"
 
 export interface FilterValue {
   min: string
@@ -40,6 +41,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function RankFilterPanel({ value, onChange, onClose }: Props) {
+  const tr = useTr()
   const [pending, setPending] = useState<FilterValue>({ ...value })
 
   useEffect(() => {
@@ -90,7 +92,7 @@ export default function RankFilterPanel({ value, onChange, onClose }: Props) {
         <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-8">
           <section>
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-subtle">Rang-Bereich</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-subtle">{tr("Rang-Bereich")}</p>
               <p className="text-xs font-semibold" style={{ color: "var(--foreground)" }}>{RANKS[minIdx]?.label} – {RANKS[maxIdx]?.label}</p>
             </div>
             <div className="grid grid-cols-9 gap-1 p-1.5 rounded-xl surface-inset">
@@ -107,13 +109,13 @@ export default function RankFilterPanel({ value, onChange, onClose }: Props) {
             </div>
           </section>
 
-          <Section title="Region">
+          <Section title={tr("Region")}>
             {REGIONS.map((r) => (
               <button key={r.value} onClick={() => toggle("regions", r.value)} className="chip" data-active={pending.regions.includes(r.value)}>{r.label}</button>
             ))}
           </Section>
 
-          <Section title="Spielstil">
+          <Section title={tr("Spielstil")}>
             {PLAYSTYLES.map((p) => (
               <button key={p.value} onClick={() => toggle("playstyles", p.value)} className="chip" data-active={pending.playstyles.includes(p.value)}>
                 <p.icon size={13} />{p.label}
@@ -121,7 +123,7 @@ export default function RankFilterPanel({ value, onChange, onClose }: Props) {
             ))}
           </Section>
 
-          <Section title="Sprache">
+          <Section title={tr("Sprache")}>
             {LANGUAGES.map((lang) => (
               <button key={lang} onClick={() => toggle("languages", lang)} className="chip" data-active={pending.languages.includes(lang)}>{lang}</button>
             ))}
@@ -129,8 +131,8 @@ export default function RankFilterPanel({ value, onChange, onClose }: Props) {
         </div>
 
         <div className="px-5 py-4 border-t flex items-center gap-3 safe-bottom" style={{ borderColor: "var(--border)" }}>
-          <button onClick={() => setPending({ min: "iron", max: "radiant", regions: [], playstyles: [], languages: [] })} className="btn btn-ghost">Zurücksetzen</button>
-          <button onClick={() => { onChange(pending); onClose() }} className="btn btn-primary flex-1">Filter anwenden</button>
+          <button onClick={() => setPending({ min: "iron", max: "radiant", regions: [], playstyles: [], languages: [] })} className="btn btn-ghost">{tr("Zurücksetzen")}</button>
+          <button onClick={() => { onChange(pending); onClose() }} className="btn btn-primary flex-1">{tr("Filter anwenden")}</button>
         </div>
       </motion.div>
     </>

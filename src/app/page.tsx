@@ -11,6 +11,7 @@ import { getAgentPortrait } from "@/lib/agentImages"
 import { useLanguage } from "@/contexts/LanguageContext"
 import { createClient } from "@/lib/supabase/client"
 import { DiscordIcon, DISCORD_URL, LanguageSwitch, Logo } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 function CountUp({ target, suffix = "" }: { target: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -85,6 +86,7 @@ function HeroPreview({ label }: { label: string }) {
 }
 
 export default function HomePage() {
+  const tr = useTr()
   const icons = useRankIcons()
   const { t } = useLanguage()
   const [userCount, setUserCount] = useState(0)
@@ -116,7 +118,7 @@ export default function HomePage() {
 
   const stats = [
     { value: userCount, suffix: "", label: t.ui.statPlayers, icon: Users },
-    { value: swipeCount, suffix: "", label: "Swipes insgesamt", icon: Heart },
+    { value: swipeCount, suffix: "", label: tr("Swipes insgesamt"), icon: Heart },
     { value: 100, suffix: "%", label: t.ui.statFree, icon: Zap },
     { value: 4, suffix: "", label: `${t.ui.statRegions} · EU NA AP KR`, icon: Globe },
   ]
@@ -132,7 +134,7 @@ export default function HomePage() {
             </span>
           </div>
           <nav className="flex items-center gap-1.5 sm:gap-2">
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-icon hidden sm:inline-flex" aria-label="Discord"><DiscordIcon /></a>
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-icon hidden sm:inline-flex" aria-label={tr("Discord")}><DiscordIcon /></a>
             <LanguageSwitch className="hidden md:flex" />
             <Link href="/auth/login" className="btn btn-ghost btn-sm">{t.nav.login}</Link>
             <Link href="/auth/register" className="btn btn-primary btn-sm">{t.nav.register}</Link>
@@ -270,7 +272,7 @@ export default function HomePage() {
               <p className="text-muted text-lg mb-8 max-w-xl mx-auto">{t.ctaBanner.sub}</p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <Link href="/auth/register" className="btn btn-primary btn-lg">{t.ctaBanner.cta} <ArrowRight size={18} /></Link>
-                <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-discord btn-lg"><DiscordIcon /> Discord</a>
+                <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-discord btn-lg"><DiscordIcon /> {tr("Discord")}</a>
               </div>
             </div>
           </motion.div>
@@ -283,7 +285,7 @@ export default function HomePage() {
           <p className="text-center">{t.footer}</p>
           <div className="flex items-center gap-4">
             <Link href="/leaderboard" className="hover:text-white transition-colors">{t.nav.leaderboard}</Link>
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Discord</a>
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">{tr("Discord")}</a>
           </div>
         </div>
       </footer>

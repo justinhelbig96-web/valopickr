@@ -8,12 +8,14 @@ import { createClient } from "@/lib/supabase/client"
 import type { Profile } from "@/types/database"
 import { useLanguage } from "@/contexts/LanguageContext"
 import { Avatar, DiscordIcon, DISCORD_URL, LanguageSwitch, Logo } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 /**
  * Authenticated app frame: sidebar on desktop, top bar + bottom tab bar on mobile.
  * Also keeps `last_seen` fresh and shows the online counter + new-match badge.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
+  const tr = useTr()
   const pathname = usePathname()
   const router = useRouter()
   const { t } = useLanguage()
@@ -87,11 +89,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {!!badge && <span className="kbd-count">{badge > 9 ? "9+" : badge}</span>}
             </Link>
           ))}
-          <Link href="/likes" className="nav-item" data-active={isActive("/likes")}><Heart size={18} /> Likes</Link>
+          <Link href="/likes" className="nav-item" data-active={isActive("/likes")}><Heart size={18} /> {tr("Likes")}</Link>
           {me?.is_admin && (
             <>
-              <Link href="/admin" className="nav-item" data-active={pathname === "/admin"}><Shield size={18} /> Admin</Link>
-              <Link href="/admin/reports" className="nav-item" data-active={isActive("/admin/reports")}><Flag size={18} /> Meldungen</Link>
+              <Link href="/admin" className="nav-item" data-active={pathname === "/admin"}><Shield size={18} /> {tr("Admin")}</Link>
+              <Link href="/admin/reports" className="nav-item" data-active={isActive("/admin/reports")}><Flag size={18} /> {tr("Meldungen")}</Link>
             </>
           )}
           <div className="section-divider my-3" />
@@ -135,7 +137,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <span className="live-dot" />{online ?? "–"}
             </span>
             <LanguageSwitch />
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-icon !w-9 !h-9" aria-label="Discord">
+            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-icon !w-9 !h-9" aria-label={tr("Discord")}>
               <DiscordIcon size={17} />
             </a>
           </div>

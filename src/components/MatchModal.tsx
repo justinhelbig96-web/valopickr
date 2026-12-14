@@ -6,6 +6,7 @@ import { Heart, MessageSquare } from "lucide-react"
 import type { Profile } from "@/types/database"
 import { getRankColor } from "@/lib/ranks"
 import { Avatar } from "@/components/ui"
+import { useTr } from "@/lib/i18n"
 
 interface Props {
   profile: Profile & { stats?: unknown }
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function MatchModal({ profile, myProfile, onClose }: Props) {
+  const tr = useTr()
   const color = getRankColor(profile.rank_tier ?? "iron")
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -51,8 +53,8 @@ export default function MatchModal({ profile, myProfile, onClose }: Props) {
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }} className="relative flex flex-col gap-2 mt-7">
-          <Link href="/matches" onClick={onClose} className="btn btn-primary btn-lg"><MessageSquare size={17} /> Jetzt schreiben</Link>
-          <button onClick={onClose} className="btn btn-ghost btn-lg">Weiter swipen</button>
+          <Link href="/matches" onClick={onClose} className="btn btn-primary btn-lg"><MessageSquare size={17} /> {tr("Jetzt schreiben")}</Link>
+          <button onClick={onClose} className="btn btn-ghost btn-lg">{tr("Weiter swipen")}</button>
         </motion.div>
       </motion.div>
     </motion.div>
