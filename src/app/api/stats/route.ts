@@ -8,5 +8,6 @@ export async function GET() {
     .select("id", { count: "exact", head: true })
     .not("riot_name", "is", null)
 
-  return NextResponse.json({ count: count ?? 0 })
+  const { data: swipes } = await supabase.rpc("total_swipes")
+  return NextResponse.json({ count: count ?? 0, swipes: swipes ?? 0 })
 }

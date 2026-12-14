@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/client"
 import { getRankColor, getRankIndex, RANKS, REGIONS } from "@/lib/ranks"
 import RankIcon from "@/components/RankIcon"
 import type { Profile, ValorantStats } from "@/types/database"
-import { Heart, X, Globe, RotateCcw, SlidersHorizontal, Layers, Copy, Check } from "lucide-react"
+import { Heart, X, Globe, RotateCcw, SlidersHorizontal, Layers, Copy, Check, Undo2, ThumbsUp, Crown } from "lucide-react"
+import Link from "next/link"
+import ReportButton from "@/components/ReportButton"
 import MatchModal from "@/components/MatchModal"
 import RankFilterPanel, { type FilterValue } from "@/components/RankFilterPanel"
 import { getAgentPortrait } from "@/lib/agentImages"
@@ -53,6 +55,9 @@ export default function DiscoverPage() {
   const [swipeDir, setSwipeDir] = useState<"left" | "right" | null>(null)
   const [statsLoading, setStatsLoading] = useState<Set<string>>(new Set())
   const [copied, setCopied] = useState(false)
+  const [lastSwiped, setLastSwiped] = useState<ProfileWithStats | null>(null)
+  const [undoMsg, setUndoMsg] = useState<string | null>(null)
+  const [rep, setRep] = useState<Record<string, { up: number; down: number }>>({})
   const { t } = useLanguage()
   const swipingRef = useRef(false)
   const myIdRef = useRef<string | null>(null)
@@ -101,6 +106,10 @@ export default function DiscoverPage() {
       stats: Array.isArray(p.valorant_stats) ? (p.valorant_stats[0] as ValorantStats ?? null) : null,
     }))
     setProfiles(mapped)
+    if (mapped.length) {
+      supabase.from("reputation").select("user_id, up, down").in("user_id", mapped.map((m) => m.id))
+        .then(({ data }) => setRep(Object.fromEntries((data ?? []).map((r) => [r.user_id, r]))))
+    }
     setCurrentIndex(0)
     setSwipeDir(null)
     swipingRef.current = false
@@ -198,11 +207,25 @@ export default function DiscoverPage() {
     })
     const data = await res.json()
     if (data.matched) setMatchedProfile(target)
+    setLastSwiped(target)
     x.set(0)
     setSwipeDir(null)
     swipingRef.current = false
     setCopied(false)
     setCurrentIndex((i) => i + 1)
+  }
+
+  async function undo() {
+    if (!lastSwiped || swipingRef.current) return
+    const { error } = await createClient().rpc("vip_undo_swipe")
+    if (error) {
+      setUndoMsg(error.message.includes("VIP") ? "Undo ist ein VIP-Feature" : "Undo nicht möglich")
+      setTimeout(() => setUndoMsg(null), 2500)
+      return
+    }
+    const back = lastSwiped
+    setProfiles((prev) => [...prev.slice(0, currentIndex), back, ...prev.slice(currentIndex)])
+    setLastSwiped(null)
   }
 
   function handleDragEnd(_: unknown, info: { offset: { x: number }; velocity: { x: number } }) {
@@ -231,6 +254,7 @@ export default function DiscoverPage() {
             {!loading && <span className="badge tabular">{remaining}</span>}
           </div>
           <div className="flex items-center gap-2">
+            <Link href="/likes" className="btn btn-ghost btn-sm"><Heart size={14} /><span className="hidden sm:inline">Likes</span></Link>
             <button onClick={fetchProfiles} className="btn btn-ghost btn-sm" aria-label={t.ui.refresh}><RotateCcw size={14} /><span className="hidden sm:inline">{t.ui.refresh}</span></button>
             <button onClick={() => setShowFilters(true)} className={`btn btn-sm ${activeFilters ? "btn-secondary" : "btn-ghost"}`} style={activeFilters ? { borderColor: "var(--accent-line)", color: "#fff" } : undefined}>
               <SlidersHorizontal size={14} /> {t.discover.filter}
@@ -338,6 +362,12 @@ export default function DiscoverPage() {
                       <div className="flex items-center gap-2 mb-1">
                         <h2 className="text-[26px] font-bold tracking-tight leading-tight truncate">{p.display_name}</h2>
                         {isOnline(p) && <span className="live-dot" title={t.discover.online} />}
+                        {rep[p.id] && rep[p.id].up + rep[p.id].down > 0 && (
+                          <span className="badge !h-6 tabular" style={{ color: "var(--success)" }} title="Positive Bewertungen von Mitspielern">
+                            <ThumbsUp size={11} /> {Math.round((rep[p.id].up / (rep[p.id].up + rep[p.id].down)) * 100)}%
+                          </span>
+                        )}
+                        <ReportButton userId={p.id} context="discover" className="ml-auto" />
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                         {p.region && <span className="uppercase font-semibold">{REGIONS.find((r) => r.value === p.region)?.label ?? p.region}</span>}
@@ -386,7 +416,12 @@ export default function DiscoverPage() {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-5 mt-6">
+            <div className="flex items-center gap-4 mt-6">
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={undo} disabled={!lastSwiped} aria-label="Undo (VIP)" title="Letzten Swipe zurücknehmen (VIP)"
+                className="relative w-12 h-12 rounded-full flex items-center justify-center surface disabled:opacity-40" style={{ borderRadius: 999, borderColor: "rgba(242,181,68,0.35)" }}>
+                <Undo2 size={18} style={{ color: "var(--warning)" }} />
+                <Crown size={10} className="absolute -top-0.5 -right-0.5" style={{ color: "var(--warning)" }} />
+              </motion.button>
               <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("left")} aria-label={t.ui.pass}
                 className="w-16 h-16 rounded-full flex items-center justify-center surface" style={{ borderRadius: 999, borderColor: "var(--border-bright)" }}>
                 <X size={26} style={{ color: "var(--muted)" }} />
@@ -400,7 +435,8 @@ export default function DiscoverPage() {
                 <SlidersHorizontal size={22} style={{ color: "var(--muted)" }} />
               </motion.button>
             </div>
-            <p className="hidden md:block text-xs text-subtle mt-4">{t.ui.shortcuts}</p>
+            {undoMsg ? <Link href="/dashboard" className="text-xs mt-4" style={{ color: "var(--warning)" }}>{undoMsg} – per Einladung freischalten</Link>
+              : <p className="hidden md:block text-xs text-subtle mt-4">{t.ui.shortcuts}</p>}
           </>
         )}
         </div>

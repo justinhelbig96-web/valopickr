@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRef, useEffect, useState } from "react"
 import { motion, useInView, animate, AnimatePresence } from "framer-motion"
-import { ArrowRight, Activity, Gauge, MessageSquare, SlidersHorizontal, Users, Trophy, Zap, Globe, Shield, Heart, X } from "lucide-react"
+import { ArrowRight, Activity, Gauge, MessageSquare, SlidersHorizontal, Users, Zap, Globe, Shield, Heart, X } from "lucide-react"
 import { useRankIcons } from "@/components/RankIcon"
 import { getTierIcon } from "@/lib/rankIcons"
 import { RANKS } from "@/lib/ranks"
@@ -88,11 +88,12 @@ export default function HomePage() {
   const icons = useRankIcons()
   const { t } = useLanguage()
   const [userCount, setUserCount] = useState(0)
+  const [swipeCount, setSwipeCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState<number | null>(null)
   const [wordIndex, setWordIndex] = useState(0)
 
   useEffect(() => {
-    fetch("/api/stats").then((r) => r.json()).then((d) => { if (d.count > 0) setUserCount(d.count) }).catch(() => {})
+    fetch("/api/stats").then((r) => r.json()).then((d) => { if (d.count > 0) setUserCount(d.count); if (d.swipes > 0) setSwipeCount(d.swipes) }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -115,7 +116,7 @@ export default function HomePage() {
 
   const stats = [
     { value: userCount, suffix: "", label: t.ui.statPlayers, icon: Users },
-    { value: 9, suffix: "", label: t.ui.statTiers, icon: Trophy },
+    { value: swipeCount, suffix: "", label: "Swipes insgesamt", icon: Heart },
     { value: 100, suffix: "%", label: t.ui.statFree, icon: Zap },
     { value: 4, suffix: "", label: `${t.ui.statRegions} · EU NA AP KR`, icon: Globe },
   ]

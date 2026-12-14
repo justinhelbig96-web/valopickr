@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Globe, Users, Plus, ArrowLeft, LogOut, Crown } from "lucide-react"
+import { Globe, Users, Plus, ArrowLeft, LogOut, Crown, Megaphone } from "lucide-react"
+import LfgBoard from "@/components/LfgBoard"
 import { createClient } from "@/lib/supabase/client"
 import type { Group } from "@/types/database"
 import { REGIONS } from "@/lib/ranks"
@@ -13,14 +14,24 @@ type GroupRow = Group & { count: number; member: boolean }
 export default function CommunityPage() {
   const supabase = createClient()
   const [myId, setMyId] = useState("")
-  const [tab, setTab] = useState<"global" | "groups">("global")
+  const [tab, setTab] = useState<"global" | "groups" | "lfg">("lfg")
+  const [isAdmin, setIsAdmin] = useState(false)
   const [groups, setGroups] = useState<GroupRow[] | null>(null)
   const [active, setActive] = useState<GroupRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({ name: "", description: "", region: "eu", max: 5 })
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => { supabase.auth.getUser().then(({ data }) => setMyId(data.user?.id ?? "")) }, [supabase])
+  useEffect(() => {
+    supabase.auth.getUser().then(async ({ data }) => {
+      setMyId(data.user?.id ?? "")
+      if (data.user) {
+        const { data: p } = await supabase.from("profiles").select("is_admin").eq("id", data.user.id).single()
+        setIsAdmin(!!p?.is_admin)
+      }
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const loadGroups = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -68,7 +79,7 @@ export default function CommunityPage() {
           </div>
         ) : (
           <div className="flex p-0.5 rounded-lg surface-2">
-            {([["global", "Global Chat", Globe], ["groups", "Gruppen", Users]] as const).map(([k, l, I]) => (
+            {([["lfg", "LFG", Megaphone], ["global", "Chat", Globe], ["groups", "Gruppen", Users]] as const).map(([k, l, I]) => (
               <button key={k} onClick={() => setTab(k)} className="h-9 px-3.5 rounded-md text-sm font-semibold flex items-center gap-2 transition-colors"
                 style={tab === k ? { background: "var(--surface-3)", color: "var(--foreground)" } : { color: "var(--subtle)" }}>
                 <I size={15} />{l}
@@ -85,6 +96,8 @@ export default function CommunityPage() {
 
       {active ? (
         <RoomChat groupId={active.id} myId={myId} placeholder={`Nachricht an ${active.name}…`} />
+      ) : tab === "lfg" ? (
+        <LfgBoard myId={myId} isAdmin={isAdmin} />
       ) : tab === "global" ? (
         <RoomChat groupId={null} myId={myId} placeholder="Schreib in den globalen Chat…" />
       ) : (

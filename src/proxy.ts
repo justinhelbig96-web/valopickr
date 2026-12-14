@@ -29,7 +29,7 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const protectedRoutes = ['/dashboard', '/discover', '/matches', '/community', '/profile', '/onboarding']
+  const protectedRoutes = ['/dashboard', '/discover', '/matches', '/community', '/likes', '/profile', '/onboarding']
   const authRoutes = ['/auth/login', '/auth/register']
   const pathname = request.nextUrl.pathname
 

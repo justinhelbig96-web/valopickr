@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { LayoutDashboard, Layers, MessageSquare, Trophy, User, Shield, LogOut, Users } from "lucide-react"
+import { LayoutDashboard, Layers, MessageSquare, Trophy, User, Shield, LogOut, Users, Flag, Heart } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import type { Profile } from "@/types/database"
 import { useLanguage } from "@/contexts/LanguageContext"
@@ -87,10 +87,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {!!badge && <span className="kbd-count">{badge > 9 ? "9+" : badge}</span>}
             </Link>
           ))}
+          <Link href="/likes" className="nav-item" data-active={isActive("/likes")}><Heart size={18} /> Likes</Link>
           {me?.is_admin && (
-            <Link href="/admin" className="nav-item" data-active={isActive("/admin")}>
-              <Shield size={18} /> Admin
-            </Link>
+            <>
+              <Link href="/admin" className="nav-item" data-active={pathname === "/admin"}><Shield size={18} /> Admin</Link>
+              <Link href="/admin/reports" className="nav-item" data-active={isActive("/admin/reports")}><Flag size={18} /> Meldungen</Link>
+            </>
           )}
           <div className="section-divider my-3" />
           <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="nav-item">

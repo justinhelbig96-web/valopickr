@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import type { Match, Profile, Message } from "@/types/database"
 import { getRankColor } from "@/lib/ranks"
-import { ArrowLeft, Send, Copy, Check, CheckCheck } from "lucide-react"
+import { ArrowLeft, Send, Copy, Check, CheckCheck, ThumbsUp, ThumbsDown, ExternalLink } from "lucide-react"
+import Link from "next/link"
+import ReportButton from "@/components/ReportButton"
 import { Avatar, DiscordIcon } from "@/components/ui"
 import { toUrl } from "@/lib/playstyles"
 import { useLanguage } from "@/contexts/LanguageContext"
@@ -26,6 +28,18 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
   const supabase = useRef(createClient()).current
   const rankColor = getRankColor(partner.rank_tier ?? "iron")
   const { t } = useLanguage()
+  const [myRating, setMyRating] = useState<number | null>(null)
+
+  useEffect(() => {
+    supabase.from("ratings").select("score").eq("rater_id", myId).eq("rated_id", partner.id).maybeSingle()
+      .then(({ data }) => setMyRating(data?.score ?? null))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partner.id])
+
+  async function rate(score: number) {
+    setMyRating(score)
+    await supabase.from("ratings").upsert({ rater_id: myId, rated_id: partner.id, score }, { onConflict: "rater_id,rated_id" })
+  }
 
   useEffect(() => {
     supabase.from("messages").select("*").eq("match_id", match.id).order("created_at", { ascending: true })
@@ -63,7 +77,8 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
     setText("")
     setMessages((prev) => [...prev, { id: `optimistic-${Date.now()}`, match_id: match.id, sender_id: myId, content, read: false, created_at: new Date().toISOString() }])
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50)
-    await supabase.from("messages").insert({ match_id: match.id, sender_id: myId, content })
+    const { error } = await supabase.from("messages").insert({ match_id: match.id, sender_id: myId, content })
+    if (!error) void fetch("/api/push/message", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ matchId: match.id, preview: content }) })
     setSending(false)
     inputRef.current?.focus()
   }
@@ -106,6 +121,12 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
             {copied ? <Check size={13} /> : <Copy size={13} />}
           </button>
         )}
+        <div className="hidden sm:flex items-center rounded-lg surface-2 p-0.5" title="Mitspieler bewerten">
+          <button onClick={() => rate(1)} aria-label="Positiv bewerten" className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === 1 ? "var(--success)" : "var(--subtle)" }}><ThumbsUp size={14} /></button>
+          <button onClick={() => rate(-1)} aria-label="Negativ bewerten" className="btn btn-sm btn-icon !w-8 !h-7" style={{ color: myRating === -1 ? "var(--accent)" : "var(--subtle)" }}><ThumbsDown size={14} /></button>
+        </div>
+        <Link href={`/u/${partner.id}`} className="btn btn-ghost btn-icon btn-sm !w-8" aria-label="Profil ansehen" title="Profil ansehen"><ExternalLink size={14} /></Link>
+        <ReportButton userId={partner.id} context={`chat:${match.id}`} />
         {socials.map((s) => (
           <a key={s.label} href={toUrl(s.url!)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ghost hidden md:inline-flex">{s.label}</a>
         ))}
@@ -116,6 +137,10 @@ export default function ChatWindow({ match, partner, myId, onBack }: Props) {
         <div className="flex flex-col items-center py-8">
           <Avatar profile={partner} size={72} />
           <p className="font-semibold mt-3">{partner.display_name}</p>
+          <div className="flex sm:hidden items-center gap-2 mt-3">
+            <button onClick={() => rate(1)} className="chip !h-8" data-active={myRating === 1}><ThumbsUp size={13} /> Guter Mate</button>
+            <button onClick={() => rate(-1)} className="chip !h-8" data-active={myRating === -1}><ThumbsDown size={13} /></button>
+          </div>
           <p className="text-xs text-muted mt-1">
             {t.ui.matchedSince} {new Date(match.created_at).toLocaleDateString("de", { day: "2-digit", month: "long", year: "numeric" })}
           </p>

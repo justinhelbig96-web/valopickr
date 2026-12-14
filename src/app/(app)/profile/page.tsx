@@ -194,6 +194,7 @@ export default function ProfilePage() {
     <div className="page">
       <PageHeader title={t.ui.profile} subtitle={profile?.riot_name ? `${profile.riot_name}#${profile.riot_tag}` : undefined}
         actions={<>
+          {profile && <Link href={`/u/${profile.id}`} className="btn btn-secondary btn-sm">Öffentliches Profil</Link>}
           {profile?.is_admin && <Link href="/admin" className="btn btn-secondary btn-sm"><Shield size={14} /> Admin</Link>}
           <button onClick={handleLogout} className="btn btn-ghost btn-sm"><LogOut size={14} /> {t.profile.logout}</button>
         </>} />

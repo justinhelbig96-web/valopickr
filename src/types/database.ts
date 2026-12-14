@@ -201,13 +201,42 @@ export interface Database {
         Update: Partial<{ group_id: string; user_id: string; content: string }>
         Relationships: []
       }
+      ratings: {
+        Row: { rater_id: string; rated_id: string; score: number; tags: string[]; created_at: string }
+        Insert: { rater_id: string; rated_id: string; score: number; tags?: string[] }
+        Update: Partial<{ rater_id: string; rated_id: string; score: number; tags?: string[]; status: string }>
+        Relationships: []
+      }
+      reports: {
+        Row: { id: string; reporter_id: string; reported_id: string; reason: string; details: string | null; context: string | null; status: string; created_at: string }
+        Insert: { reporter_id: string; reported_id: string; reason: string; details?: string | null; context?: string | null }
+        Update: Partial<{ reporter_id: string; reported_id: string; reason: string; details?: string | null; context?: string | null; status: string }>
+        Relationships: []
+      }
+      lfg_posts: {
+        Row: { id: string; user_id: string; title: string; body: string | null; region: string | null; mode: string | null; rank_min: string | null; rank_max: string | null; slots: number; created_at: string; expires_at: string }
+        Insert: { user_id: string; title: string; body?: string | null; region?: string | null; mode?: string | null; rank_min?: string | null; rank_max?: string | null; slots?: number }
+        Update: Partial<{ user_id: string; title: string; body?: string | null; region?: string | null; mode?: string | null; rank_min?: string | null; rank_max?: string | null; slots?: number; status: string }>
+        Relationships: []
+      }
+      lfg_replies: {
+        Row: { id: string; post_id: string; user_id: string; content: string; created_at: string }
+        Insert: { post_id: string; user_id: string; content: string }
+        Update: Partial<{ post_id: string; user_id: string; content: string; status: string }>
+        Relationships: []
+      }
     }
-    Views: Record<string, never>
+    Views: {
+      reputation: { Row: { user_id: string; up: number; down: number }; Relationships: [] }
+    }
     Functions: {
       create_group: { Args: { p_name: string; p_description: string; p_region: string | null; p_max: number }; Returns: string }
       join_group: { Args: { p_group: string }; Returns: undefined }
       claim_invite: { Args: { p_code: string }; Returns: string }
       vip_start_chat: { Args: { p_target: string }; Returns: string }
+      total_swipes: { Args: Record<string, never>; Returns: number }
+      vip_undo_swipe: { Args: Record<string, never>; Returns: string | null }
+      likes_received: { Args: Record<string, never>; Returns: { user_id: string | null; display_name: string | null; avatar_url: string | null; rank: string | null; rank_tier: string | null; agent_mains: string[] | null; liked_at: string }[] }
     }
   }
 }
@@ -219,3 +248,5 @@ export type Message = Database['public']['Tables']['messages']['Row']
 export type GlobalMessage = Database['public']['Tables']['global_messages']['Row']
 export type Group = Database['public']['Tables']['groups']['Row']
 export type GroupMessage = Database['public']['Tables']['group_messages']['Row']
+export type LfgPost = Database['public']['Tables']['lfg_posts']['Row']
+export type Report = Database['public']['Tables']['reports']['Row']
