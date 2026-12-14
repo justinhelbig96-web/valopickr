@@ -31,10 +31,21 @@ export async function GET() {
 
   const sb = makeServiceClient()
 
-  const [{ data: profiles }, { data: swipeStats }, { data: matchStats }] = await Promise.all([
-    sb.from("profiles").select("id, display_name, rank, rank_tier, region, discord_tag, riot_name, riot_tag, created_at, is_admin").order("created_at", { ascending: false }),
-    sb.from("swipes").select("from_user_id, direction"),
-    sb.from("matches").select("user1_id, user2_id"),
+  // Supabase caps each response at 1000 rows, so page through everything.
+  const all = async (table: string, cols: string, order: string) => {
+    const rows: any[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from(table).select(cols).order(order, { ascending: false }).range(from, from + 999)
+      if (error || !data?.length) break
+      rows.push(...data)
+      if (data.length < 1000) break
+    }
+    return rows
+  }
+  const [profiles, swipeStats, matchStats] = await Promise.all([
+    all("profiles", "id, display_name, rank, rank_tier, region, discord_tag, riot_name, riot_tag, created_at, is_admin", "created_at"),
+    all("swipes", "from_user_id, direction", "created_at"),
+    all("matches", "user1_id, user2_id", "created_at"),
   ])
 
   const swipeMap: Record<string, { likes: number; passes: number }> = {}
