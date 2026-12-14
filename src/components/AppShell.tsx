@@ -9,6 +9,7 @@ import type { Profile } from "@/types/database"
 import { useLanguage } from "@/contexts/LanguageContext"
 import { Avatar, DiscordIcon, DISCORD_URL, LanguageSwitch, Logo } from "@/components/ui"
 import { useTr } from "@/lib/i18n"
+import { useOnlineCount } from "@/lib/presence"
 
 /**
  * Authenticated app frame: sidebar on desktop, top bar + bottom tab bar on mobile.
@@ -19,7 +20,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { t } = useLanguage()
   const [me, setMe] = useState<Profile | null>(null)
-  const [online, setOnline] = useState<number | null>(null)
+  const online = useOnlineCount()
   const [newMatches, setNewMatches] = useState(0)
   const [authed, setAuthed] = useState<boolean | null>(null)
 
@@ -28,10 +29,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     let userId: string | null = null
 
     async function tick() {
+      // last_seen still drives the "online" dot on Discover cards.
       if (userId) await supabase.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", userId)
-      const since = new Date(Date.now() - 5 * 60 * 1000).toISOString()
-      const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true }).gt("last_seen", since)
-      setOnline(count ?? 0)
     }
 
     ;(async () => {

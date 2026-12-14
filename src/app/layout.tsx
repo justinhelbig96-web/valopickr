@@ -3,6 +3,7 @@ import { Geist, Bebas_Neue, Rajdhani } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import PushSetup from "@/components/PushSetup";
+import { PresenceTracker } from "@/lib/presence";
 import { Analytics } from "@vercel/analytics/next";
 
 const geistSans = Geist({
@@ -63,6 +64,7 @@ export default function RootLayout({
     <html lang="en" className={`${geistSans.variable} ${bebasNeue.variable} ${rajdhani.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <PushSetup />
+        <PresenceTracker />
         <LanguageProvider>{children}</LanguageProvider>
         <Analytics />
       </body>

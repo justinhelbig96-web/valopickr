@@ -9,9 +9,9 @@ import { getTierIcon } from "@/lib/rankIcons"
 import { RANKS } from "@/lib/ranks"
 import { getAgentPortrait } from "@/lib/agentImages"
 import { useLanguage } from "@/contexts/LanguageContext"
-import { createClient } from "@/lib/supabase/client"
 import { DiscordIcon, DISCORD_URL, LanguageSwitch, Logo } from "@/components/ui"
 import { useTr } from "@/lib/i18n"
+import { useOnlineCount } from "@/lib/presence"
 
 function CountUp({ target, suffix = "" }: { target: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -91,24 +91,11 @@ export default function HomePage() {
   const { t } = useLanguage()
   const [userCount, setUserCount] = useState(0)
   const [swipeCount, setSwipeCount] = useState(0)
-  const [onlineCount, setOnlineCount] = useState<number | null>(null)
+  const onlineCount = useOnlineCount()
   const [wordIndex, setWordIndex] = useState(0)
 
   useEffect(() => {
     fetch("/api/stats").then((r) => r.json()).then((d) => { if (d.count > 0) setUserCount(d.count); if (d.swipes > 0) setSwipeCount(d.swipes) }).catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    async function fetchOnline() {
-      try {
-        const since = new Date(Date.now() - 5 * 60 * 1000).toISOString()
-        const { count } = await createClient().from("profiles").select("id", { count: "exact", head: true }).gt("last_seen", since)
-        setOnlineCount(count ?? 0)
-      } catch { /* ignore */ }
-    }
-    fetchOnline()
-    const id = setInterval(fetchOnline, 60_000)
-    return () => clearInterval(id)
   }, [])
 
   useEffect(() => {
