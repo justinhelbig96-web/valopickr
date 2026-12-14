@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { LayoutDashboard, Layers, MessageSquare, Trophy, User, Shield, LogOut, Users, Flag, Heart } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import type { Profile } from "@/types/database"
@@ -17,7 +17,6 @@ import { useTr } from "@/lib/i18n"
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const tr = useTr()
   const pathname = usePathname()
-  const router = useRouter()
   const { t } = useLanguage()
   const [me, setMe] = useState<Profile | null>(null)
   const [online, setOnline] = useState<number | null>(null)
@@ -60,7 +59,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   async function logout() {
     await createClient().auth.signOut()
-    router.push("/")
+    window.location.assign("/")
   }
 
   const items = [

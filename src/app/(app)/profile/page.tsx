@@ -181,7 +181,7 @@ export default function ProfilePage() {
   async function handleLogout() {
     const supabase = createClient()
     await supabase.auth.signOut()
-    router.push("/")
+    window.location.assign("/")
   }
 
   if (loading) return <PageLoader />
