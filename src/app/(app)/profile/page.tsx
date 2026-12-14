@@ -10,7 +10,7 @@ import { Loader2, RefreshCw, LogOut, Save, Shield, Activity, User, Check, Camera
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { useLanguage } from "@/contexts/LanguageContext"
-import { PLAYSTYLES, LANGUAGES } from "@/lib/playstyles"
+import { PLAYSTYLES, LANGUAGES, GENDERS } from "@/lib/playstyles"
 import { profileChecklist } from "@/lib/profile"
 import { Avatar, PageHeader, PageLoader, StatTile } from "@/components/ui"
 
@@ -44,6 +44,7 @@ export default function ProfilePage() {
   const [redditUrl, setRedditUrl] = useState("")
   const [githubUrl, setGithubUrl] = useState("")
   const [playstyle, setPlaystyle] = useState<string>("")
+  const [gender, setGender] = useState<string>("")
   const [languages, setLanguages] = useState<string[]>([])
   const [agentMains, setAgentMains] = useState<string[]>([])
 
@@ -74,6 +75,7 @@ export default function ProfilePage() {
       setRedditUrl(p?.reddit_url ?? "")
       setGithubUrl(p?.github_url ?? "")
       setPlaystyle(p?.playstyle ?? "")
+      setGender(p?.gender ?? "")
       setLanguages(p?.languages ?? [])
       setAgentMains(p?.agent_mains ?? [])
       setLoading(false)
@@ -121,6 +123,7 @@ export default function ProfilePage() {
       reddit_url: redditUrl.trim() || null,
       github_url: githubUrl.trim() || null,
       playstyle: playstyle || null,
+      gender: gender || null,
       languages: languages.length > 0 ? languages : null,
       agent_mains: agentMains.length > 0 ? agentMains : null,
       updated_at: new Date().toISOString(),
@@ -304,6 +307,15 @@ export default function ProfilePage() {
               <span className="label flex justify-between">{t.profile.labelBio}<span className="text-subtle tabular">{bio.length}/300</span></span>
               <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={300} placeholder={t.profile.placeholderBio} className="input" />
             </label>
+
+            <div className="flex flex-col gap-2.5">
+              <span className="label">Geschlecht <span className="text-subtle font-normal">(optional)</span></span>
+              <div className="flex flex-wrap gap-2">
+                {GENDERS.map((g) => (
+                  <button key={g.value} type="button" onClick={() => setGender(gender === g.value ? "" : g.value)} className="chip" data-active={gender === g.value}>{g.label}</button>
+                ))}
+              </div>
+            </div>
 
             <div className="flex flex-col gap-2.5">
               <span className="label">{t.profile.labelPlaystyle}</span>

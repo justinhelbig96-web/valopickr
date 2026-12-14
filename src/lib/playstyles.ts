@@ -14,6 +14,16 @@ export const LANGUAGES = [
   "Русский", "Polski", "Português", "Italiano", "العربية",
 ]
 
+export const GENDERS = [
+  { value: "male", label: "Männlich" },
+  { value: "female", label: "Weiblich" },
+  { value: "diverse", label: "Divers" },
+]
+
+export function getGender(v: string | null | undefined) {
+  return GENDERS.find((g) => g.value === v)
+}
+
 export function getPlaystyle(value: string | null | undefined) {
   return PLAYSTYLES.find((p) => p.value === value)
 }

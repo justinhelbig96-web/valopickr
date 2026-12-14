@@ -38,6 +38,7 @@ export interface Database {
           invite_code: string | null
           invited_by: string | null
           vip_until: string | null
+          gender: string | null
           created_at: string
           updated_at: string
         }
@@ -66,6 +67,7 @@ export interface Database {
           instagram_url?: string | null
           reddit_url?: string | null
           github_url?: string | null
+          gender?: string | null
         }
         Update: Partial<Database['public']['Tables']['profiles']['Insert']> & { updated_at?: string }
         Relationships: []

@@ -161,22 +161,15 @@ export default function MatchesPage() {
         </div>
       </section>
 
-      {/* Chat pane (desktop) */}
-      <section className="hidden lg:flex flex-1 min-w-0 flex-col">
-        {active ? (
+      {/* One chat instance only: overlay on mobile, side pane on desktop (two would double-subscribe the realtime channel). */}
+      {active ? (
+        <section className="fixed inset-0 z-50 flex flex-col lg:static lg:z-auto lg:flex-1 lg:min-w-0" style={{ background: "var(--background)" }}>
           <ChatWindow key={active.id} match={active} partner={active.partner} myId={myId} onBack={() => setActiveId(null)} />
-        ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <EmptyState icon={MessageSquare} title={t.ui.selectChat} text={t.ui.selectChatSub} />
-          </div>
-        )}
-      </section>
-
-      {/* Chat overlay (mobile) */}
-      {active && (
-        <div className="lg:hidden fixed inset-0 z-50 flex flex-col" style={{ background: "var(--background)" }}>
-          <ChatWindow key={active.id} match={active} partner={active.partner} myId={myId} onBack={() => setActiveId(null)} />
-        </div>
+        </section>
+      ) : (
+        <section className="hidden lg:flex flex-1 items-center justify-center">
+          <EmptyState icon={MessageSquare} title={t.ui.selectChat} text={t.ui.selectChatSub} />
+        </section>
       )}
     </div>
   )

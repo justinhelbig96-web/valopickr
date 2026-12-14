@@ -11,7 +11,7 @@ import MatchModal from "@/components/MatchModal"
 import RankFilterPanel, { type FilterValue } from "@/components/RankFilterPanel"
 import { getAgentPortrait } from "@/lib/agentImages"
 import { useLanguage } from "@/contexts/LanguageContext"
-import { getPlaystyle, toUrl } from "@/lib/playstyles"
+import { getPlaystyle, getGender, toUrl } from "@/lib/playstyles"
 import { DiscordIcon, EmptyState, StatTile } from "@/components/ui"
 
 type ProfileWithStats = Profile & { stats?: ValorantStats | null }
@@ -36,6 +36,9 @@ function isOnline(profile: ProfileWithStats): boolean {
   if (!profile.last_seen) return false
   return Date.now() - new Date(profile.last_seen).getTime() < 30 * 60 * 1000
 }
+
+const PLACEHOLDER_AGENTS = ["Jett", "Phoenix", "Sage", "Omen", "Reyna", "Sova", "Killjoy", "Raze", "Viper", "Cypher"]
+const hashId = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 const CARD = "w-[min(400px,calc(100vw-32px))] h-[min(600px,calc(100dvh-250px))] min-h-[460px]"
 
@@ -305,14 +308,14 @@ export default function DiscoverPage() {
                         <img src={portrait} alt={p.agent_mains![0]} draggable={false} className="absolute inset-0 w-full h-full"
                           style={{ objectFit: "contain", objectPosition: "bottom center", filter: `drop-shadow(0 0 32px ${rankColor}60)` }} />
                       ) : (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 overflow-hidden">
-                          <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: `repeating-linear-gradient(-45deg, ${rankColor} 0 2px, transparent 2px 22px)` }} />
-                          <span className="absolute display select-none leading-none" style={{ fontSize: 340, color: `${rankColor}14` }}>{p.display_name?.[0]?.toUpperCase() ?? "?"}</span>
-                          {p.rank ? <span className="relative float"><RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={132} /></span> : (
-                            <span className="relative w-28 h-28 rounded-full flex items-center justify-center display text-6xl" style={{ background: `${rankColor}22`, color: rankColor, boxShadow: `0 0 0 1px ${rankColor}55, 0 0 60px ${rankColor}40` }}>
-                              {p.display_name?.[0]?.toUpperCase() ?? "?"}
-                            </span>
-                          )}
+                        <div className="absolute inset-0 overflow-hidden">
+                          <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: `repeating-linear-gradient(-45deg, ${rankColor} 0 2px, transparent 2px 22px)` }} />
+                          <div className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 w-72 h-72 rounded-full blur-3xl" style={{ background: `${rankColor}40` }} />
+                          {/* Placeholder figure: a dark agent silhouette, clearly not a real portrait */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={getAgentPortrait(PLACEHOLDER_AGENTS[hashId(p.id) % PLACEHOLDER_AGENTS.length]) ?? ""} alt="" draggable={false}
+                            className="absolute inset-0 w-full h-full" style={{ objectFit: "contain", objectPosition: "bottom center", filter: `brightness(0) drop-shadow(0 0 1px ${rankColor}) drop-shadow(0 0 28px ${rankColor}90)`, opacity: 0.9 }} />
+                          {p.rank && <span className="absolute left-1/2 top-[34%] -translate-x-1/2 -translate-y-1/2 float"><RankIcon rank={p.rank} tier={p.rank_tier ?? "iron"} size={96} /></span>}
                         </div>
                       )
                     })()}
@@ -345,8 +348,9 @@ export default function DiscoverPage() {
 
                   {/* Details */}
                   <div className="px-5 pb-5 pt-2 flex flex-col gap-3 shrink-0">
-                    {(ps || p.languages?.length || p.agent_mains?.length) ? (
+                    {(ps || p.gender || p.languages?.length || p.agent_mains?.length) ? (
                       <div className="flex flex-wrap gap-1.5">
+                        {getGender(p.gender) && <span className="badge">{getGender(p.gender)!.label}</span>}
                         {ps && <span className="badge" style={{ color: "#fff", background: "var(--accent-soft)", borderColor: "var(--accent-line)" }}><ps.icon size={11} />{ps.label}</span>}
                         {p.agent_mains?.slice(0, 3).map((a) => <span key={a} className="badge">{a}</span>)}
                         {p.languages?.slice(0, 2).map((l) => <span key={l} className="badge"><Globe size={10} />{l}</span>)}
