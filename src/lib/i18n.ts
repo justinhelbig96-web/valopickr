@@ -110,6 +110,7 @@ const DICT: Record<string, [string, string]> = {
   "Sprachen": ["Languages", "Языки"],
   "Undo ist ein VIP-Feature": ["Undo is a VIP feature", "Отмена – функция VIP"],
   "Undo nicht möglich": ["Undo not possible", "Отмена невозможна"],
+  "Swipe konnte nicht gespeichert werden. Bitte erneut versuchen.": ["Could not save your swipe. Please try again.", "Не удалось сохранить свайп. Попробуйте ещё раз."],
   "– per Einladung freischalten": ["– unlock via invites", "– открой через приглашения"],
   "Positive Bewertungen von Mitspielern": ["Positive ratings from teammates", "Положительные оценки тиммейтов"],
   "Stats noch nicht synchronisiert": ["Stats not synced yet", "Статистика ещё не синхронизирована"],
