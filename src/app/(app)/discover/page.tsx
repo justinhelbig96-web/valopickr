@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback, useRef } from "react"
-import { motion, useMotionValue, useTransform, AnimatePresence } from "framer-motion"
+import { motion, useMotionValue, useTransform, AnimatePresence, type AnimationDefinition, type Variants } from "framer-motion"
 import { createClient } from "@/lib/supabase/client"
 import { getRankColor, getRankIndex, RANKS, REGIONS } from "@/lib/ranks"
 import RankIcon from "@/components/RankIcon"
@@ -18,6 +18,13 @@ import { getPlaystyle, getGender, toUrl } from "@/lib/playstyles"
 import { DiscordIcon, EmptyState, StatTile } from "@/components/ui"
 
 type ProfileWithStats = Profile & { stats?: ValorantStats | null }
+type PendingSwipe = { profile: ProfileWithStats; direction: "left" | "right"; phase: "animating" | "saving" }
+
+const swipeCardVariants = {
+  idle: { x: 0, rotate: 0, opacity: 1, scale: 1, y: 0 },
+  left: { x: -600, rotate: -18, opacity: 0, transition: { duration: 0.32, ease: "easeIn" } },
+  right: { x: 600, rotate: 18, opacity: 0, transition: { duration: 0.32, ease: "easeIn" } },
+} satisfies Variants
 
 function getCompatParts(me: Profile, other: ProfileWithStats) {
   const myL = me.languages ?? []
@@ -48,20 +55,24 @@ const CARD = "w-[min(400px,calc(100vw-32px))] h-[min(600px,calc(100dvh-250px))] 
 export default function DiscoverPage() {
   const tr = useTr()
   const [profiles, setProfiles] = useState<ProfileWithStats[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [matchedProfile, setMatchedProfile] = useState<ProfileWithStats | null>(null)
   const [showFilters, setShowFilters] = useState(false)
   const [rankFilter, setRankFilter] = useState<FilterValue>({ min: "iron", max: "radiant", regions: [], playstyles: [], languages: [] })
   const [myProfile, setMyProfile] = useState<Profile | null>(null)
   const [swipeDir, setSwipeDir] = useState<"left" | "right" | null>(null)
+  const [swipeError, setSwipeError] = useState<string | null>(null)
+  const [undoing, setUndoing] = useState(false)
   const [statsLoading, setStatsLoading] = useState<Set<string>>(new Set())
   const [copied, setCopied] = useState(false)
   const [lastSwiped, setLastSwiped] = useState<ProfileWithStats | null>(null)
   const [undoMsg, setUndoMsg] = useState<string | null>(null)
   const [rep, setRep] = useState<Record<string, { up: number; down: number }>>({})
   const { t } = useLanguage()
-  const swipingRef = useRef(false)
+  const swipingRef = useRef<PendingSwipe | null>(null)
+  const undoingRef = useRef(false)
+  const completedProfileIds = useRef(new Set<string>())
+  const profilesRequest = useRef(0)
   const myIdRef = useRef<string | null>(null)
 
   const x = useMotionValue(0)
@@ -69,13 +80,16 @@ export default function DiscoverPage() {
   const likeOpacity = useTransform(x, [30, 120], [0, 1])
   const nopeOpacity = useTransform(x, [-120, -30], [1, 0])
 
-  const fetchProfiles = useCallback(async () => {
+  const fetchProfiles = useCallback(async (reset = false) => {
+    if (swipingRef.current || undoingRef.current) return
+    const request = ++profilesRequest.current
     setLoading(true)
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) { if (request === profilesRequest.current) setLoading(false); return }
 
     const { data: me } = await supabase.from("profiles").select("*").eq("id", user.id).single()
+    if (request !== profilesRequest.current) return
     setMyProfile(me)
     myIdRef.current = user.id
 
@@ -103,23 +117,32 @@ export default function DiscoverPage() {
     if (rankFilter.languages.length > 0) query = (query as any).overlaps("languages", rankFilter.languages)
 
     const { data } = await query.limit(50)
+    if (request !== profilesRequest.current) return
     const mapped: ProfileWithStats[] = (data ?? []).map((p: Record<string, unknown>) => ({
       ...(p as Profile),
       stats: Array.isArray(p.valorant_stats) ? (p.valorant_stats[0] as ValorantStats ?? null) : null,
     }))
-    setProfiles(mapped)
+    const available = mapped.filter(p => !completedProfileIds.current.has(p.id))
+    setProfiles(previous => {
+      if (reset) return available
+      // New arrivals belong behind the current queue, rather than replacing
+      // the card the user is about to swipe.
+      const byId = new Map(available.map(p => [p.id, p]))
+      const retained = previous.filter(p => byId.has(p.id)).map(p => byId.get(p.id)!)
+      const retainedIds = new Set(retained.map(p => p.id))
+      return [...retained, ...available.filter(p => !retainedIds.has(p.id))]
+    })
     if (mapped.length) {
       supabase.from("reputation").select("user_id, up, down").in("user_id", mapped.map((m) => m.id))
         .then(({ data }) => setRep(Object.fromEntries((data ?? []).map((r) => [r.user_id, r]))))
     }
-    setCurrentIndex(0)
     setSwipeDir(null)
-    swipingRef.current = false
+    x.set(0)
     setLoading(false)
 
     const missing = mapped.filter((p) => p.riot_name && p.riot_tag && !p.stats)
     if (missing.length > 0) autoFetchStats(missing, supabase)
-  }, [rankFilter])
+  }, [rankFilter, x])
 
   async function autoFetchStats(list: ProfileWithStats[], supabase: ReturnType<typeof createClient>) {
     const valid = list.filter((p) => p.riot_name && p.riot_tag)
@@ -157,7 +180,11 @@ export default function DiscoverPage() {
     await Promise.all(Array.from({ length: Math.min(3, valid.length) }, worker))
   }
 
-  useEffect(() => { fetchProfiles() }, [fetchProfiles])
+  useEffect(() => { void fetchProfiles(true) }, [fetchProfiles])
+  useEffect(() => () => {
+    profilesRequest.current += 1
+    swipingRef.current = null
+  }, [])
 
   // Realtime: show match animation for the FIRST swiper when the other person completes the match
   useEffect(() => {
@@ -183,15 +210,17 @@ export default function DiscoverPage() {
   }, [])
 
   const triggerSwipe = useCallback((direction: "left" | "right") => {
-    if (swipingRef.current || currentIndex >= profiles.length) return
-    swipingRef.current = true
+    const profile = profiles[0]
+    if (swipingRef.current || undoingRef.current || loading || matchedProfile || !profile || completedProfileIds.current.has(profile.id)) return
+    swipingRef.current = { profile, direction, phase: "animating" }
+    setSwipeError(null)
     setSwipeDir(direction)
-  }, [currentIndex, profiles.length])
+  }, [profiles, loading, matchedProfile])
 
   // Keyboard shortcuts: ← pass, → like
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (showFilters || matchedProfile || (e.target as HTMLElement)?.closest("input,textarea")) return
+      if (e.repeat || showFilters || matchedProfile || (e.target instanceof Element && e.target.closest("input,textarea,[contenteditable=true]"))) return
       if (e.key === "ArrowLeft") triggerSwipe("left")
       if (e.key === "ArrowRight") triggerSwipe("right")
     }
@@ -199,35 +228,59 @@ export default function DiscoverPage() {
     return () => window.removeEventListener("keydown", onKey)
   }, [triggerSwipe, showFilters, matchedProfile])
 
-  async function onAnimationComplete() {
-    if (!swipeDir) return
-    const target = profiles[currentIndex]
-    const res = await fetch("/api/swipe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toUserId: target.id, direction: swipeDir }),
-    })
-    const data = await res.json()
-    if (data.matched) setMatchedProfile(target)
-    setLastSwiped(target)
-    x.set(0)
-    setSwipeDir(null)
-    swipingRef.current = false
-    setCopied(false)
-    setCurrentIndex((i) => i + 1)
+  async function onAnimationComplete(profileId: string, definition: AnimationDefinition) {
+    const swipe = swipingRef.current
+    if (!swipe || swipe.phase !== "animating" || swipe.profile.id !== profileId || definition !== swipe.direction) return
+    // Claim completion before awaiting: duplicate or stale animation callbacks
+    // must not save the same swipe twice or advance another person's card.
+    swipe.phase = "saving"
+    try {
+      const res = await fetch("/api/swipe", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toUserId: swipe.profile.id, direction: swipe.direction }),
+      })
+      if (!res.ok) throw new Error("Swipe failed")
+      const data = await res.json()
+      if (swipingRef.current !== swipe) return
+      if (data.matched) setMatchedProfile(swipe.profile)
+      setLastSwiped(swipe.profile)
+      completedProfileIds.current.add(swipe.profile.id)
+      setProfiles(previous => previous.filter(p => p.id !== swipe.profile.id))
+      setCopied(false)
+    } catch {
+      if (swipingRef.current === swipe) setSwipeError(tr("Swipe konnte nicht gespeichert werden. Bitte erneut versuchen."))
+    } finally {
+      if (swipingRef.current === swipe) {
+        x.set(0)
+        setSwipeDir(null)
+        swipingRef.current = null
+      }
+    }
   }
 
   async function undo() {
-    if (!lastSwiped || swipingRef.current) return
-    const { error } = await createClient().rpc("vip_undo_swipe")
-    if (error) {
-      setUndoMsg(error.message.includes("VIP") ? tr("Undo ist ein VIP-Feature") : tr("Undo nicht möglich"))
-      setTimeout(() => setUndoMsg(null), 2500)
-      return
-    }
+    if (!lastSwiped || swipingRef.current || undoingRef.current || matchedProfile) return
     const back = lastSwiped
-    setProfiles((prev) => [...prev.slice(0, currentIndex), back, ...prev.slice(currentIndex)])
-    setLastSwiped(null)
+    undoingRef.current = true
+    setUndoing(true)
+    try {
+      const { error } = await createClient().rpc("vip_undo_swipe")
+      if (error) {
+        setUndoMsg(error.message.includes("VIP") ? tr("Undo ist ein VIP-Feature") : tr("Undo nicht möglich"))
+        setTimeout(() => setUndoMsg(null), 2500)
+        return
+      }
+      completedProfileIds.current.delete(back.id)
+      setProfiles(previous => [back, ...previous.filter(p => p.id !== back.id)])
+      setLastSwiped(null)
+      setCopied(false)
+      x.set(0)
+    } catch {
+      setUndoMsg(tr("Undo nicht möglich"))
+    } finally {
+      undoingRef.current = false
+      setUndoing(false)
+    }
   }
 
   function handleDragEnd(_: unknown, info: { offset: { x: number }; velocity: { x: number } }) {
@@ -237,12 +290,12 @@ export default function DiscoverPage() {
     else x.set(0)
   }
 
-  const p = profiles[currentIndex]
+  const p = profiles[0]
   const rankColor = getRankColor(p?.rank_tier ?? "iron")
   const compat = myProfile && p ? getCompatScore(myProfile, p) : null
   const compatColor = compat == null ? "" : compat >= 70 ? "var(--success)" : compat >= 45 ? "var(--warning)" : "#f97316"
   const activeFilters = [rankFilter.min !== "iron" || rankFilter.max !== "radiant", rankFilter.regions.length > 0, rankFilter.playstyles.length > 0, rankFilter.languages.length > 0].filter(Boolean).length
-  const remaining = Math.max(0, profiles.length - currentIndex)
+  const remaining = profiles.length
   const statsPending = !!p && !p.stats && !!p.riot_name && statsLoading.has(p.id)
   const ps = getPlaystyle(p?.playstyle)
 
@@ -257,8 +310,8 @@ export default function DiscoverPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link href="/likes" className="btn btn-ghost btn-sm"><Heart size={14} /><span className="hidden sm:inline">{tr("Likes")}</span></Link>
-            <button onClick={fetchProfiles} className="btn btn-ghost btn-sm" aria-label={t.ui.refresh}><RotateCcw size={14} /><span className="hidden sm:inline">{t.ui.refresh}</span></button>
-            <button onClick={() => setShowFilters(true)} className={`btn btn-sm ${activeFilters ? "btn-secondary" : "btn-ghost"}`} style={activeFilters ? { borderColor: "var(--accent-line)", color: "#fff" } : undefined}>
+            <button onClick={() => void fetchProfiles()} disabled={swipeDir !== null || undoing} className="btn btn-ghost btn-sm" aria-label={t.ui.refresh}><RotateCcw size={14} /><span className="hidden sm:inline">{t.ui.refresh}</span></button>
+            <button onClick={() => setShowFilters(true)} disabled={swipeDir !== null || undoing} className={`btn btn-sm ${activeFilters ? "btn-secondary" : "btn-ghost"}`} style={activeFilters ? { borderColor: "var(--accent-line)", color: "#fff" } : undefined}>
               <SlidersHorizontal size={14} /> {t.discover.filter}
               {activeFilters > 0 && <span className="kbd-count">{activeFilters}</span>}
             </button>
@@ -267,7 +320,7 @@ export default function DiscoverPage() {
       </div>
 
       <AnimatePresence>
-        {showFilters && <RankFilterPanel value={rankFilter} onChange={setRankFilter} onClose={() => setShowFilters(false)} />}
+        {showFilters && <RankFilterPanel value={rankFilter} onChange={value => { if (!swipingRef.current && !undoingRef.current) setRankFilter(value) }} onClose={() => setShowFilters(false)} />}
       </AnimatePresence>
 
       <div className="relative flex-1 flex items-center justify-center gap-10 px-4 py-6 overflow-hidden">
@@ -285,14 +338,14 @@ export default function DiscoverPage() {
           </div>
         ) : !p ? (
           <EmptyState icon={Layers} title={t.discover.emptyTitle} text={t.discover.emptySub}>
-            <button onClick={fetchProfiles} className="btn btn-primary"><RotateCcw size={15} />{t.discover.reload}</button>
+            <button onClick={() => void fetchProfiles()} className="btn btn-primary"><RotateCcw size={15} />{t.discover.reload}</button>
             <button onClick={() => setShowFilters(true)} className="btn btn-secondary"><SlidersHorizontal size={15} />{t.discover.adjustFilters}</button>
           </EmptyState>
         ) : (
           <>
             <div className={`relative ${CARD}`}>
               {/* Stack behind */}
-              {[2, 1].map((d) => profiles[currentIndex + d] && (
+              {[2, 1].map((d) => profiles[d] && (
                 <div key={d} className="absolute inset-0 rounded-[22px] surface"
                   style={{ transform: `scale(${1 - d * 0.04}) translateY(${d * 12}px)`, opacity: 1 - d * 0.3, zIndex: 3 - d }} />
               ))}
@@ -304,10 +357,9 @@ export default function DiscoverPage() {
                   dragConstraints={{ left: 0, right: 0 }}
                   dragElastic={0.8}
                   initial={{ scale: 0.96, opacity: 0, y: 8 }}
-                  animate={swipeDir
-                    ? { x: swipeDir === "right" ? 600 : -600, rotate: swipeDir === "right" ? 18 : -18, opacity: 0, transition: { duration: 0.32, ease: "easeIn" } }
-                    : { x: 0, rotate: 0, opacity: 1, scale: 1, y: 0 }}
-                  onAnimationComplete={onAnimationComplete}
+                  variants={swipeCardVariants}
+                  animate={swipeDir ?? "idle"}
+                  onAnimationComplete={definition => void onAnimationComplete(p.id, definition)}
                   onDragEnd={handleDragEnd}
                   className="absolute inset-0 rounded-[22px] overflow-hidden cursor-grab active:cursor-grabbing select-none flex flex-col"
                   style={{ x, rotate, zIndex: 10, background: "var(--surface-1)", border: `1px solid ${rankColor}40`, boxShadow: `var(--shadow-lg), 0 0 60px -20px ${rankColor}55` }}
@@ -419,20 +471,20 @@ export default function DiscoverPage() {
 
             {/* Actions */}
             <div className="flex items-center gap-4 mt-6">
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={undo} disabled={!lastSwiped} aria-label={tr("Undo (VIP)")} title={tr("Letzten Swipe zurücknehmen (VIP)")}
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={undo} disabled={!lastSwiped || swipeDir !== null || undoing || matchedProfile !== null} aria-label={tr("Undo (VIP)")} title={tr("Letzten Swipe zurücknehmen (VIP)")}
                 className="relative w-12 h-12 rounded-full flex items-center justify-center surface disabled:opacity-40" style={{ borderRadius: 999, borderColor: "rgba(242,181,68,0.35)" }}>
                 <Undo2 size={18} style={{ color: "var(--warning)" }} />
                 <Crown size={10} className="absolute -top-0.5 -right-0.5" style={{ color: "var(--warning)" }} />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("left")} aria-label={t.ui.pass}
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("left")} disabled={swipeDir !== null || undoing || matchedProfile !== null} aria-label={t.ui.pass}
                 className="w-16 h-16 rounded-full flex items-center justify-center surface" style={{ borderRadius: 999, borderColor: "var(--border-bright)" }}>
                 <X size={26} style={{ color: "var(--muted)" }} />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("right")} aria-label={t.ui.like}
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => triggerSwipe("right")} disabled={swipeDir !== null || undoing || matchedProfile !== null} aria-label={t.ui.like}
                 className="w-20 h-20 rounded-full flex items-center justify-center pulse-glow" style={{ background: "var(--accent)" }}>
                 <Heart size={32} fill="#fff" color="#fff" />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => setShowFilters(true)} aria-label={t.discover.filter}
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }} onClick={() => setShowFilters(true)} disabled={swipeDir !== null || undoing} aria-label={t.discover.filter}
                 className="w-16 h-16 rounded-full flex items-center justify-center surface" style={{ borderRadius: 999, borderColor: "var(--border-bright)" }}>
                 <SlidersHorizontal size={22} style={{ color: "var(--muted)" }} />
               </motion.button>
@@ -464,7 +516,7 @@ export default function DiscoverPage() {
             </div>
             <div className="glass-card p-5 text-xs text-muted flex flex-col gap-2">
               <p className="font-semibold text-sm text-white mb-1">{tr("Als Nächstes")}</p>
-              {profiles.slice(currentIndex + 1, currentIndex + 4).map((n) => (
+              {profiles.slice(1, 4).map((n) => (
                 <div key={n.id} className="flex items-center gap-2.5">
                   <span className="w-1.5 h-1.5 rounded-full" style={{ background: getRankColor(n.rank_tier ?? "iron") }} />
                   <span className="truncate flex-1">{n.display_name}</span>
@@ -480,6 +532,7 @@ export default function DiscoverPage() {
       <AnimatePresence>
         {matchedProfile && <MatchModal profile={matchedProfile} myProfile={myProfile} onClose={() => setMatchedProfile(null)} />}
       </AnimatePresence>
+      {swipeError && <p role="alert" className="px-4 pb-6 text-center text-sm" style={{ color: "var(--accent)" }}>{swipeError}</p>}
     </div>
   )
 }
