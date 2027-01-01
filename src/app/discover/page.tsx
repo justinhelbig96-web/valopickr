@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback, useRef } from "react"
-import { motion, useMotionValue, useTransform, AnimatePresence } from "framer-motion"
+import { motion, useMotionValue, useTransform, AnimatePresence, type AnimationDefinition, type Variants } from "framer-motion"
 import { createClient } from "@/lib/supabase/client"
 import { getRankColor, getRankGlow, getRankIndex, RANKS } from "@/lib/ranks"
 import RankIcon from "@/components/RankIcon"
@@ -13,6 +13,13 @@ import MatchModal from "@/components/MatchModal"
 import RankFilterPanel, { type FilterValue } from "@/components/RankFilterPanel"
 
 type ProfileWithStats = Profile & { stats?: ValorantStats | null }
+type PendingSwipe = { profile: ProfileWithStats; direction: "left" | "right"; phase: "animating" | "saving" }
+
+const swipeCardVariants = {
+  idle: { x: 0, rotate: 0, opacity: 1 },
+  left: { x: -700, rotate: -28, opacity: 0, transition: { duration: 0.38, ease: "easeIn" } },
+  right: { x: 700, rotate: 28, opacity: 0, transition: { duration: 0.38, ease: "easeIn" } },
+} satisfies Variants
 
 function getCompatScore(me: Profile, other: ProfileWithStats): number {
   let score = 0
@@ -43,19 +50,21 @@ import { LOCALES } from "@/lib/translations"
 
 export default function DiscoverPage() {
   const [profiles, setProfiles] = useState<ProfileWithStats[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [matchedProfile, setMatchedProfile] = useState<ProfileWithStats | null>(null)
   const [showFilters, setShowFilters] = useState(false)
   const [rankFilter, setRankFilter] = useState<FilterValue>({ min: "iron", max: "radiant", regions: [], playstyles: [], languages: [] })
   const [myProfile, setMyProfile] = useState<Profile | null>(null)
   const [swipeDir, setSwipeDir] = useState<"left" | "right" | null>(null)
+  const [swipeError, setSwipeError] = useState<string | null>(null)
   const [newMatchCount, setNewMatchCount] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
   const [statsLoading, setStatsLoading] = useState<Set<string>>(new Set())
   const [statsFailed, setStatsFailed] = useState<Set<string>>(new Set())
   const { locale, setLocale, t } = useLanguage()
-  const swipingRef = useRef(false)
+  const swipingRef = useRef<PendingSwipe | null>(null)
+  const completedProfileIds = useRef(new Set<string>())
+  const profilesRequest = useRef(0)
   const myIdRef = useRef<string | null>(null)
 
   const x = useMotionValue(0)
@@ -64,13 +73,16 @@ export default function DiscoverPage() {
   const nopeOpacity = useTransform(x, [-120, -30], [1, 0])
   const cardScale = useTransform(x, [-220, 0, 220], [0.97, 1, 0.97])
 
-  const fetchProfiles = useCallback(async () => {
+  const fetchProfiles = useCallback(async (reset = false) => {
+    if (swipingRef.current) return
+    const request = ++profilesRequest.current
     setLoading(true)
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) { if (request === profilesRequest.current) setLoading(false); return }
 
     const { data: me } = await supabase.from("profiles").select("*").eq("id", user.id).single()
+    if (request !== profilesRequest.current) return
     setMyProfile(me)
     myIdRef.current = user.id
     void supabase.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", user.id)
@@ -100,14 +112,23 @@ export default function DiscoverPage() {
     if (rankFilter.languages.length > 0) query = (query as any).overlaps("languages", rankFilter.languages)
 
     const { data } = await query.limit(50)
+    if (request !== profilesRequest.current) return
     const mapped: ProfileWithStats[] = (data ?? []).map((p: Record<string, unknown>) => ({
       ...(p as Profile),
       stats: Array.isArray(p.valorant_stats) ? (p.valorant_stats[0] as ValorantStats ?? null) : null,
     }))
-    setProfiles(mapped)
-    setCurrentIndex(0)
+    const available = mapped.filter(p => !completedProfileIds.current.has(p.id))
+    setProfiles(previous => {
+      if (reset) return available
+      // Reloads may prepend newly registered players. Keep the current card and
+      // existing queue order, then append new candidates behind them.
+      const byId = new Map(available.map(p => [p.id, p]))
+      const retained = previous.filter(p => byId.has(p.id)).map(p => byId.get(p.id)!)
+      const retainedIds = new Set(retained.map(p => p.id))
+      return [...retained, ...available.filter(p => !retainedIds.has(p.id))]
+    })
     setSwipeDir(null)
-    swipingRef.current = false
+    x.set(0)
     setLoading(false)
 
     // Auto-fetch stats for profiles that have riot_name but no stats yet
@@ -115,7 +136,7 @@ export default function DiscoverPage() {
     if (missing.length > 0) {
       autoFetchStats(missing, supabase)
     }
-  }, [rankFilter])
+  }, [rankFilter, x])
 
   async function autoFetchStats(profiles: ProfileWithStats[], supabase: ReturnType<typeof createClient>) {
     const valid = profiles.filter((p) => p.riot_name && p.riot_tag)
@@ -182,7 +203,11 @@ export default function DiscoverPage() {
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, valid.length) }, worker))
   }
 
-  useEffect(() => { fetchProfiles() }, [fetchProfiles])
+  useEffect(() => { void fetchProfiles(true) }, [fetchProfiles])
+  useEffect(() => () => {
+    profilesRequest.current += 1
+    swipingRef.current = null
+  }, [])
 
   // Online counter — refresh every 60 s, update own last_seen first to avoid race
   useEffect(() => {
@@ -266,28 +291,46 @@ export default function DiscoverPage() {
     return () => { void supabase.removeChannel(channel) }
   }, [])
 
-  async function triggerSwipe(direction: "left" | "right") {
-    if (swipingRef.current || currentIndex >= profiles.length) return
-    swipingRef.current = true
+  function triggerSwipe(direction: "left" | "right") {
+    const profile = profiles[0]
+    if (swipingRef.current || loading || matchedProfile || !profile || completedProfileIds.current.has(profile.id)) return
+    swipingRef.current = { profile, direction, phase: "animating" }
+    setSwipeError(null)
     setSwipeDir(direction)
   }
 
-  async function onAnimationComplete() {
-    if (!swipeDir) return
-    const target = profiles[currentIndex]
-
-    const res = await fetch("/api/swipe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toUserId: target.id, direction: swipeDir }),
-    })
-    const data = await res.json()
-    if (data.matched) setMatchedProfile(target)
-
-    x.set(0)
-    setSwipeDir(null)
-    swipingRef.current = false
-    setCurrentIndex((i) => i + 1)
+  async function onAnimationComplete(profileId: string, definition: AnimationDefinition) {
+    const swipe = swipingRef.current
+    if (!swipe || swipe.phase !== "animating" || swipe.profile.id !== profileId || definition !== swipe.direction) return
+    // Claim completion synchronously, before awaiting the request. Motion can
+    // finish more than one animation while React still renders the same card.
+    swipe.phase = "saving"
+    try {
+      const res = await fetch("/api/swipe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toUserId: swipe.profile.id, direction: swipe.direction }),
+      })
+      if (!res.ok) throw new Error("Swipe failed")
+      const data = await res.json()
+      if (swipingRef.current !== swipe) return
+      if (data.matched) setMatchedProfile(swipe.profile)
+      completedProfileIds.current.add(swipe.profile.id)
+      // Remove only the confirmed target, never increment a moving list index.
+      setProfiles(previous => previous.filter(p => p.id !== swipe.profile.id))
+    } catch {
+      if (swipingRef.current === swipe) setSwipeError(
+        locale === "de" ? "Swipe konnte nicht gespeichert werden. Bitte erneut versuchen."
+          : locale === "ru" ? "Не удалось сохранить свайп. Попробуйте ещё раз."
+          : "Could not save your swipe. Please try again."
+      )
+    } finally {
+      if (swipingRef.current === swipe) {
+        x.set(0)
+        setSwipeDir(null)
+        swipingRef.current = null
+      }
+    }
   }
 
   function handleDragEnd(_: unknown, info: { offset: { x: number }; velocity: { x: number } }) {
@@ -297,7 +340,7 @@ export default function DiscoverPage() {
     else x.set(0)
   }
 
-  const currentProfile = profiles[currentIndex]
+  const currentProfile = profiles[0]
   const rankColor = getRankColor(currentProfile?.rank_tier ?? "iron")
   const glow = getRankGlow(currentProfile?.rank_tier ?? "iron")
   const compatScore = myProfile && currentProfile ? getCompatScore(myProfile, currentProfile) : null
@@ -350,6 +393,7 @@ export default function DiscoverPage() {
           <div className="flex items-center gap-0.5 rounded-xl p-1" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)" }}>
             {LOCALES.map((l) => (
               <button
+                disabled={swipeDir !== null}
                 key={l.code}
                 onClick={() => setLocale(l.code)}
                 className="px-2 py-1 rounded-lg text-xs font-bold transition-all"
@@ -417,7 +461,7 @@ export default function DiscoverPage() {
       <AnimatePresence>
         {showFilters && (
           <RankFilterPanel value={rankFilter}
-            onChange={(f) => { setRankFilter(f) }}
+            onChange={(f) => { if (!swipingRef.current) setRankFilter(f) }}
             onClose={() => setShowFilters(false)} />
         )}
       </AnimatePresence>
@@ -473,7 +517,7 @@ export default function DiscoverPage() {
 
             <div className="flex flex-col gap-3 w-full">
               <button
-                onClick={fetchProfiles}
+                onClick={() => void fetchProfiles()}
                 className="btn-primary w-full py-3.5 text-sm font-black rounded-2xl flex items-center justify-center gap-2"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -494,11 +538,11 @@ export default function DiscoverPage() {
         ) : (
           <div className="relative flex flex-col items-center">
             {/* Background stack cards */}
-            {profiles[currentIndex + 2] && (
+            {profiles[2] && (
               <div className="absolute rounded-3xl"
                 style={{ width: 420, height: 700, background: "var(--card)", border: "1px solid var(--border)", transform: "scale(0.90) translateY(18px)", opacity: 0.3, zIndex: 1 }} />
             )}
-            {profiles[currentIndex + 1] && (
+            {profiles[1] && (
               <div className="absolute rounded-3xl"
                 style={{ width: 420, height: 700, background: "var(--card)", border: "1px solid var(--border)", transform: "scale(0.95) translateY(9px)", opacity: 0.6, zIndex: 2 }} />
             )}
@@ -510,11 +554,10 @@ export default function DiscoverPage() {
                 drag={swipeDir ? false : "x"}
                 dragConstraints={{ left: 0, right: 0 }}
                 dragElastic={0.8}
-                animate={swipeDir
-                  ? { x: swipeDir === "right" ? 700 : -700, rotate: swipeDir === "right" ? 28 : -28, opacity: 0, transition: { duration: 0.38, ease: "easeIn" } }
-                  : { x: 0, rotate: 0, opacity: 1 }
-                }
-                onAnimationComplete={onAnimationComplete}
+                initial={false}
+                variants={swipeCardVariants}
+                animate={swipeDir ?? "idle"}
+                onAnimationComplete={(definition) => void onAnimationComplete(currentProfile.id, definition)}
                 onDragEnd={handleDragEnd}
                 className="relative rounded-3xl overflow-hidden cursor-grab active:cursor-grabbing select-none"
                 style={{ x, rotate, scale: cardScale, width: 420, height: 700, zIndex: 10, background: "var(--card)", border: glow.border, boxShadow: glow.boxShadow } as Record<string, unknown>}
@@ -753,6 +796,8 @@ export default function DiscoverPage() {
             {/* Action Buttons */}
             <div className="flex items-center gap-8 mt-8 relative z-20">
               <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }}
+                disabled={swipeDir !== null || matchedProfile !== null}
+                aria-label={`Pass on ${currentProfile.display_name}`}
                 onClick={() => triggerSwipe("left")}
                 className="w-20 h-20 rounded-full flex items-center justify-center shadow-xl"
                 style={{ background: "#0d0d14", border: "2px solid #ff4655" }}>
@@ -760,6 +805,8 @@ export default function DiscoverPage() {
               </motion.button>
 
               <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }}
+                disabled={swipeDir !== null || matchedProfile !== null}
+                aria-label={`Like ${currentProfile.display_name}`}
                 onClick={() => triggerSwipe("right")}
                 className="w-24 h-24 rounded-full flex items-center justify-center shadow-xl pulse-glow"
                 style={{ background: "linear-gradient(135deg, #ff4655, #e03545)" }}>
@@ -767,7 +814,8 @@ export default function DiscoverPage() {
               </motion.button>
 
               <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.88 }}
-                onClick={fetchProfiles}
+                disabled={swipeDir !== null || matchedProfile !== null}
+                onClick={() => void fetchProfiles()}
                 className="w-20 h-20 rounded-full flex items-center justify-center shadow-xl"
                 style={{ background: "#0d0d14", border: "2px solid var(--border)", color: "#555" }}
                 title="Neue Profile laden">
@@ -780,7 +828,7 @@ export default function DiscoverPage() {
 
             {/* Progress dots */}
             <div className="flex gap-1.5 mt-5">
-              {profiles.slice(currentIndex, currentIndex + 5).map((_, i) => (
+              {profiles.slice(0, 5).map((_, i) => (
                 <div key={i} className="rounded-full transition-all"
                   style={{ width: i === 0 ? 20 : 6, height: 6, background: i === 0 ? "var(--accent)" : "var(--border)" }} />
               ))}
@@ -789,6 +837,7 @@ export default function DiscoverPage() {
         )}
       </div>
 
+      {swipeError && <p role="alert" className="px-4 pb-6 text-center text-sm" style={{ color: "var(--accent)" }}>{swipeError}</p>}
       <AnimatePresence>
         {matchedProfile && (
           <MatchModal profile={matchedProfile} myProfile={myProfile} onClose={() => setMatchedProfile(null)} />
